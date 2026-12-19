@@ -90,6 +90,18 @@ pub fn ensure_block(host: &mut dyn HostApi, sym: &Symbol) -> Result<(), String> 
 /// Referencia de bloque con atributos (TAG y bornes) y XDATA, lista para insertar en `at`.
 /// `ordinal` es el número de orden del contacto (0 si no aplica).
 pub fn make_insert(sym: &Symbol, at: [f64; 3], tag: &str, ordinal: u32) -> Insert {
+    let names = sym.terminal_names(ordinal);
+    make_insert_named(sym, at, tag, &names, crate::xdata::device_record(sym.id, tag, ordinal))
+}
+
+/// Como `make_insert`, con nombres de borne propios (p. ej. direcciones PLC) y registro XDATA dado.
+pub fn make_insert_named(
+    sym: &Symbol,
+    at: [f64; 3],
+    tag: &str,
+    names: &[String],
+    record: ocs_plugin_api::host::ExtendedDataRecord,
+) -> Insert {
     let mut ins = Insert::new(sym.block, Vector3::new(at[0], at[1], at[2]));
     for a in &sym.attrs {
         let mut att = AttributeEntity::new(a.tag.into(), tag.into());
@@ -97,13 +109,13 @@ pub fn make_insert(sym: &Symbol, at: [f64; 3], tag: &str, ordinal: u32) -> Inser
         att.height = a.height;
         ins.attributes.push(att);
     }
-    for (i, name) in sym.terminal_names(ordinal).into_iter().enumerate() {
+    for (i, name) in names.iter().enumerate() {
         let p = sym.terminal_label_at(i);
-        let mut att = AttributeEntity::new(format!("T{}", i + 1), name);
+        let mut att = AttributeEntity::new(format!("T{}", i + 1), name.clone());
         att.insertion_point = Vector3::new(at[0] + p[0], at[1] + p[1], at[2]);
         att.height = TERMINAL_TEXT;
         ins.attributes.push(att);
     }
-    ins.common.extended_data.upsert_record(crate::xdata::device_record(sym.id, tag, ordinal));
+    ins.common.extended_data.upsert_record(record);
     ins
 }

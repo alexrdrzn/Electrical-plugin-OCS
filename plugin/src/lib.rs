@@ -6,6 +6,7 @@
 mod blocks;
 mod insert;
 mod ladder_cmd;
+mod plc_cmd;
 mod scan;
 mod wire_cmd;
 mod xdata;
@@ -45,6 +46,7 @@ fn glyph(sym: &Symbol) -> &'static str {
         "M" => "Ⓜ",
         "Q" => "⊠",
         "F" => "⌇",
+        "A" => "▤",
         _ => "◆",
     }
 }
@@ -85,6 +87,10 @@ impl CadModule for ElecModule {
                     ],
                 },
                 RibbonGroup { title: "Símbolos IEC", tools: symbols },
+                RibbonGroup {
+                    title: "PLC",
+                    tools: vec![RibbonItem::LargeTool(tool("EL_PLCIO", "E/S desde CSV", IconKind::Glyph("▤")))],
+                },
                 RibbonGroup {
                     title: "Proyecto",
                     tools: vec![RibbonItem::LargeTool(tool(
@@ -146,6 +152,28 @@ impl ElecPlugin {
     }
 }
 
+impl ElecPlugin {
+    fn start_plcio(&self, host: &mut dyn HostApi) {
+        for (layer, color) in [
+            (ladder_cmd::LAYER, 8),
+            (wire_cmd::LAYER, 1),
+            (wire_cmd::LABEL_LAYER, 7),
+            (plc_cmd::LAYER, 5),
+        ] {
+            blocks::ensure_layer(host, layer, color);
+        }
+        for id in plc_cmd::SYMBOLS {
+            let sym = symbols::find(id).expect("símbolo de la librería");
+            if let Err(e) = blocks::ensure_block(host, &sym) {
+                host.push_error(&format!("No se pudo crear el bloque {}: {e}", sym.block));
+                return;
+            }
+        }
+        let s = scan::scan(host);
+        host.start_interactive(Box::new(plc_cmd::PlcIoCmd::new(s)));
+    }
+}
+
 impl BuiltinPlugin for ElecPlugin {
     fn manifest(&self) -> &'static PluginManifest {
         &MANIFEST
@@ -174,6 +202,10 @@ impl BuiltinPlugin for ElecPlugin {
             }
             "EL_WIRE" => {
                 self.start_wire(host);
+                return true;
+            }
+            "EL_PLCIO" => {
+                self.start_plcio(host);
                 return true;
             }
             "EL_XREF" => {

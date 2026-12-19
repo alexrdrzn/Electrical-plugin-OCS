@@ -255,6 +255,7 @@ pub fn iec_library() -> Vec<Symbol> {
     });
 
     v.extend(power_symbols());
+    v.extend(plc_symbols());
     v
 }
 
@@ -374,6 +375,53 @@ fn power_symbols() -> Vec<Symbol> {
     v
 }
 
+/// Separación entre canales de un módulo PLC: una columna de escalera (digital)
+/// o dos (analógico).
+pub fn plc_pitch(analog: bool) -> f64 {
+    if analog { 40.0 } else { 20.0 }
+}
+
+/// Módulos de E/S de PLC (clase `A`). Bornes `0..n` en y = 0; las entradas
+/// tienen el cuerpo debajo (el cable llega desde arriba) y las salidas encima.
+fn plc_symbols() -> Vec<Symbol> {
+    use crate::plc::IoKind::*;
+    let defs: [(_, &str, &str, &str, &str); 4] = [
+        (DigitalIn, "IEC_PLC_DI8", "Módulo PLC 8 entradas digitales", "OCS_IEC_PLC_DI8", "PLC DI8"),
+        (DigitalOut, "IEC_PLC_DO8", "Módulo PLC 8 salidas digitales", "OCS_IEC_PLC_DO8", "PLC DO8"),
+        (AnalogIn, "IEC_PLC_AI4", "Módulo PLC 4 entradas analógicas", "OCS_IEC_PLC_AI4", "PLC AI4"),
+        (AnalogOut, "IEC_PLC_AO4", "Módulo PLC 4 salidas analógicas", "OCS_IEC_PLC_AO4", "PLC AO4"),
+    ];
+    const NAMES: [&str; 8] = ["0", "1", "2", "3", "4", "5", "6", "7"];
+    defs.into_iter()
+        .map(|(kind, id, name, block, label)| {
+            let pitch = plc_pitch(kind.is_analog());
+            let n = kind.channels() as usize;
+            let last = (n - 1) as f64 * pitch;
+            // Signo: -1 cuerpo debajo (entradas), +1 encima (salidas).
+            let s = if kind.is_input() { -1.0 } else { 1.0 };
+            let mut prims = rect([-8.0, 3.0 * s], [last + 8.0, 15.0 * s]);
+            let mut terminals = Vec::new();
+            for (i, t) in NAMES.iter().take(n).enumerate() {
+                let x = i as f64 * pitch;
+                prims.push(l([x, 0.0], [x, 3.0 * s]));
+                terminals.push(Terminal { name: t, at: [x, 0.0] });
+            }
+            prims.push(Prim::Text { at: [-6.0, 13.0 * s - 1.0], height: 1.8, value: label.into() });
+            Symbol {
+                id,
+                name,
+                block,
+                kind: DeviceKind::Other,
+                class: "A",
+                inherits_tag: false,
+                prims,
+                terminals,
+                attrs: vec![AttrSlot { tag: "TAG", at: [-6.0, 8.0 * s - 1.0], height: 2.5 }],
+            }
+        })
+        .collect()
+}
+
 impl Symbol {
     /// `true` para contactos auxiliares numerados por orden (13-14, 23-24…).
     /// Los de bornes fijos (95-96 del térmico) no se numeran por orden.
@@ -460,7 +508,7 @@ mod tests {
     #[test]
     fn library_is_consistent() {
         let lib = iec_library();
-        assert_eq!(lib.len(), 12);
+        assert_eq!(lib.len(), 16);
         let mut ids = std::collections::HashSet::new();
         for s in &lib {
             assert!(ids.insert(s.id), "id duplicado {}", s.id);

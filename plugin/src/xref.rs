@@ -28,7 +28,7 @@ fn element(scan: &Scan, d: &PlacedDevice) -> Option<Element> {
     Some(Element {
         tag: d.tag.to_string(),
         kind: sym.kind,
-        terminals: sym.terminal_names(d.ordinal),
+        terminals: d.terminal_names(&sym),
         at: scan.sheet_ref_at(d.at),
     })
 }
@@ -94,7 +94,7 @@ mod tests {
     use elec_engine::Designation;
 
     fn dev(sym: &str, tag: &str, at: [f64; 2], ordinal: u32) -> PlacedDevice {
-        PlacedDevice { symbol: sym.into(), tag: Designation::parse(tag).unwrap(), at, ordinal }
+        PlacedDevice { symbol: sym.into(), tag: Designation::parse(tag).unwrap(), at, ordinal, terminal_names: None }
     }
 
     fn values(ents: &[EntityType]) -> Vec<(String, [f64; 2])> {

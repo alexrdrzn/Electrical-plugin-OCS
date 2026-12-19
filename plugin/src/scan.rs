@@ -14,6 +14,14 @@ pub struct PlacedDevice {
     pub at: [f64; 2],
     /// Número de orden del contacto (0 si no aplica).
     pub ordinal: u32,
+    /// Nombres de borne propios (`TERMS=`), p. ej. direcciones de un módulo PLC.
+    pub terminal_names: Option<Vec<String>>,
+}
+
+impl PlacedDevice {
+    pub fn terminal_names(&self, sym: &symbols::Symbol) -> Vec<String> {
+        self.terminal_names.clone().unwrap_or_else(|| sym.terminal_names(self.ordinal))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -36,7 +44,7 @@ impl Scan {
             .iter()
             .filter_map(|d| Some((d, symbols::find(&d.symbol)?)))
             .flat_map(|(d, sym)| {
-                let names = sym.terminal_names(d.ordinal);
+                let names = d.terminal_names(&sym);
                 sym.terminals.into_iter().zip(names).map(move |(t, name)| PlacedTerminal {
                     tag: d.tag.to_string(),
                     terminal: name,
@@ -63,7 +71,7 @@ impl Scan {
             if let Some(sym) = symbols::find(&d.symbol) {
                 let poles = sym.poles();
                 if !poles.is_empty() {
-                    m.add_device(&d.tag.to_string(), &sym.terminal_names(d.ordinal), &poles);
+                    m.add_device(&d.tag.to_string(), &d.terminal_names(&sym), &poles);
                 }
             }
         }
@@ -113,6 +121,7 @@ impl Scan {
                     tag,
                     at: [ins.insert_point.x, ins.insert_point.y],
                     ordinal: xdata::get(rec, "POS").and_then(|p| p.parse().ok()).unwrap_or(0),
+                    terminal_names: xdata::get(rec, "TERMS").map(|t| t.split(',').map(String::from).collect()),
                 });
             }
         }

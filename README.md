@@ -16,6 +16,8 @@ profesionales: control, fuerza, PLC y tableros. Licencia GPL-3.0-or-later.
 | `EL_LADDER3F` | Escalera de fuerza: rieles `L1`,`L2`,`L3` arriba y `PE` abajo (editables, p. ej. `L1,L2,L3,N,PE`) |
 | `EL_WIRE` | Cable ortogonal: se engancha a bornes y rieles, se cierra solo al llegar a uno y se numera por potencial: los cables a un riel llevan su nombre (`L+`, `M`); el resto `hoja`+`columna` (`101`, `101A`…); fuera de una escalera, `W1`, `W2`…. En fuerza, el cable que sale de un polo toma la fase de su entrada: `201L1`, `201L2`, `201L3`, con la misma base para los tres polos. Punto de unión al tocar un riel |
 | `EL_XREF` | Regenera las referencias cruzadas: tabla de contactos bajo cada bobina (`13-14 /1.2`, polos de potencia, NA, NC) y posición de la bobina bajo cada contacto (`/1.1`); avisa de contactos sin bobina y bobinas duplicadas. Repetible: borra y recrea sus textos (capa `EL_REFERENCIAS`) en un solo deshacer |
+| `EL_PLCIO` | Genera las hojas de E/S de PLC desde un CSV (`dirección;descripción;dispositivo`, ver `examples/es-plc.csv`): un módulo por hoja (DI/DO de 8 canales por byte, AI/AO de 4), bornes con su dirección (`-A1:I0.3`), dispositivo de campo según su clase (S → pulsador, K → contacto o bobina, H → lámpara; otros, solo su designación) y cables numerados. Direcciones `%I0.0`, `I0.0`, `%IX0.0`, `%Q…`, `%IW64`, `PIW64`, `%QW…` |
+| `EL_INS_PLC_DI8` / `_DO8` / `_AI4` / `_AO4` | Módulo de E/S suelto (`-A`), bornes 0…n |
 | `EL_INS_BOBINA` | Bobina de contactor/relé (`-K`) |
 | `EL_INS_CONTACTO_NA` / `EL_INS_CONTACTO_NC` | Contacto auxiliar; hereda la designación de la última bobina y toma el siguiente número de orden (13-14, 23-24…; NC 11-12, 21-22…) |
 | `EL_INS_CONTACTOS_POTENCIA` | Contactos principales 3 polos; hereda la designación de la bobina |
@@ -40,6 +42,10 @@ Ejemplo (arranque/paro con autorretención y lámpara en la hoja 1; fuerza del m
 Arranque directo (M5): circuito de fuerza con fases numeradas y control con el contacto 95-96 del térmico.
 
 ![Arranque directo](docs/img/arranque-directo.png)
+
+E/S de PLC (M6) generadas con `EL_PLCIO examples/es-plc.csv`: el contacto `-K1` de la entrada I0.2 queda referenciado a la bobina que maneja la salida Q0.0.
+
+![E/S de PLC](docs/img/plc-es.png)
 
 ## Compilar
 

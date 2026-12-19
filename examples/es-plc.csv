@@ -1,0 +1,11 @@
+Dirección;Descripción;Dispositivo
+%I0.0;Paro de emergencia;S0
+%I0.1;Marcha banda 1;S1
+%I0.2;Confirmación contactor banda;K1
+%I0.3;Nivel alto tolva;B1
+%I0.5;Selector manual/auto;S2
+%Q0.0;Motor banda 1;K1
+%Q0.1;Piloto marcha;H1
+%Q0.2;Piloto falla;H2
+%IW64;Presión línea (4-20 mA);B2
+%IW66;Temperatura aceite;B3
