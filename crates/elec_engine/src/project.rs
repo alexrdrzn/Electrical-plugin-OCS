@@ -23,7 +23,7 @@ pub struct Sheet {
 }
 
 /// Posición de un símbolo: hoja + línea (escalera) o columna (rejilla).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SheetRef {
     pub sheet: u32,
     pub line: u32,

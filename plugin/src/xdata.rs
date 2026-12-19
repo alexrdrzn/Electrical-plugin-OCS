@@ -2,20 +2,41 @@
 //!
 //! Registro v1: pares `clave=valor` como cadenas, legibles con cualquier
 //! herramienta DXF:
-//!   `V=1`, `SYM=<id de símbolo>`, `TAG=<designación>`
+//!   - dispositivo (Insert):  `SYM=<id>`, `TAG=<designación>`, `POS=<orden>` (contactos)
+//!   - escalera (riel sup.):  `LADDER=1`, `SHEET`, `X0`, `Y0`, `N`, `DX`, `H`, `TOP`, `BOT`
+//!   - cable (LwPolyline):    `WIRE=<número>`, `A=<extremo>`, `B=<extremo>`
+//!   - número de cable (Text): `WIRENUM=<número>`
+//!
+//!   Todos empiezan con `V=1`.
 
 use ocs_plugin_api::host::{ExtendedDataRecord, XDataValue};
 
 pub const APP: &str = "OCS_ELEC";
 
-pub fn device_record(symbol_id: &str, tag: &str) -> ExtendedDataRecord {
+pub fn device_record(symbol_id: &str, tag: &str, ordinal: u32) -> ExtendedDataRecord {
+    let mut pairs = vec![format!("SYM={symbol_id}"), format!("TAG={tag}")];
+    if ordinal > 0 {
+        pairs.push(format!("POS={ordinal}"));
+    }
+    record(pairs)
+}
+
+/// Registro a partir de pares `clave=valor` (se antepone `V=1`).
+pub fn record(pairs: impl IntoIterator<Item = String>) -> ExtendedDataRecord {
     let mut r = ExtendedDataRecord::new(APP);
-    r.values = vec![
-        XDataValue::String("V=1".into()),
-        XDataValue::String(format!("SYM={symbol_id}")),
-        XDataValue::String(format!("TAG={tag}")),
-    ];
+    r.values = std::iter::once("V=1".to_string()).chain(pairs).map(XDataValue::String).collect();
     r
+}
+
+/// Todas las cadenas del registro.
+pub fn pairs(rec: &ExtendedDataRecord) -> Vec<&str> {
+    rec.values
+        .iter()
+        .filter_map(|v| match v {
+            XDataValue::String(s) => Some(s.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Valor de una clave del registro, si existe.
@@ -32,7 +53,8 @@ mod tests {
 
     #[test]
     fn record_roundtrip() {
-        let r = device_record("IEC_BOBINA", "+TC1-K1");
+        let r = device_record("IEC_BOBINA", "+TC1-K1", 0);
+        assert_eq!(get(&device_record("IEC_CONTACTO_NA", "-K1", 2), "POS"), Some("2"));
         assert_eq!(r.application_name, APP);
         assert_eq!(get(&r, "SYM"), Some("IEC_BOBINA"));
         assert_eq!(get(&r, "TAG"), Some("+TC1-K1"));

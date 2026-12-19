@@ -14,16 +14,20 @@ enum Stage {
     Point,
 }
 
+/// Calcula el número de orden de un contacto según su designación final.
+pub type OrdinalFn = Box<dyn Fn(&str) -> u32 + Send>;
+
 pub struct InsertSymbol {
     sym: Symbol,
     tag: String,
+    ordinal: OrdinalFn,
     stage: Stage,
     error: Option<String>,
 }
 
 impl InsertSymbol {
-    pub fn new(sym: Symbol, suggested: String) -> Self {
-        Self { sym, tag: suggested, stage: Stage::Tag, error: None }
+    pub fn new(sym: Symbol, suggested: String, ordinal: OrdinalFn) -> Self {
+        Self { sym, tag: suggested, ordinal, stage: Stage::Tag, error: None }
     }
 
     /// Aplica el texto tecleado como designación. Acepta `K5` sin el guion.
@@ -84,7 +88,8 @@ impl InteractiveCommand for InsertSymbol {
             // Clic sin teclear designación: se usa la sugerida.
             self.stage = Stage::Point;
         }
-        CommandStep::CommitAndEnd(EntityType::Insert(blocks::make_insert(&self.sym, pt, &self.tag)))
+        let ordinal = if self.sym.is_ordinal_contact() { (self.ordinal)(&self.tag) } else { 0 };
+        CommandStep::CommitAndEnd(EntityType::Insert(blocks::make_insert(&self.sym, pt, &self.tag, ordinal)))
     }
 
     fn on_cursor_move(&mut self, pt: [f64; 3]) -> Vec<PreviewWire> {
@@ -103,7 +108,7 @@ mod tests {
     use super::*;
 
     fn cmd(id: &str) -> InsertSymbol {
-        InsertSymbol::new(elec_engine::symbols::find(id).unwrap(), "-K1".into())
+        InsertSymbol::new(elec_engine::symbols::find(id).unwrap(), "-K1".into(), Box::new(|_| 2))
     }
 
     #[test]
@@ -116,6 +121,16 @@ mod tests {
                 assert_eq!(i.block_name, "OCS_IEC_BOBINA");
                 assert_eq!(i.attributes[0].value, "-K1");
                 assert_eq!(i.attributes[0].insertion_point.x, 1.0);
+                assert_eq!(i.attributes[1].value, "A1");
+            }
+            _ => panic!("se esperaba un Insert"),
+        }
+        let mut c = cmd("IEC_CONTACTO_NA");
+        c.on_enter();
+        match c.on_point([0.0, 0.0, 0.0]) {
+            CommandStep::CommitAndEnd(EntityType::Insert(i)) => {
+                let v: Vec<_> = i.attributes.iter().map(|a| a.value.as_str()).collect();
+                assert_eq!(v, vec!["-K1", "23", "24"]);
             }
             _ => panic!("se esperaba un Insert"),
         }

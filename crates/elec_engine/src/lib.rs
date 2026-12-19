@@ -6,9 +6,11 @@
 //! del host o a un cambio de host.
 
 pub mod designation;
+pub mod ladder;
 pub mod project;
 pub mod symbols;
 pub mod wire;
+pub mod wiring;
 
 pub use designation::{next_free, Designation};
 pub use project::{Device, DeviceKind, Project, Sheet, SheetRef};

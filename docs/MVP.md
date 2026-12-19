@@ -39,7 +39,7 @@ ocs-electrical/
 | M0 ✅ | Infraestructura | Plugin compila contra v2026.51, el host lo carga y responde `EL_ABOUT` |
 | M1 ✅ | Núcleo del motor | Designaciones, proyecto, numeración, referencias cruzadas (con tests) |
 | M2 ✅ | Símbolos + inserción | Comandos `EL_INS_*`: insertan símbolo, piden designación, guardan XDATA |
-| M3 | Escalera + cables | `EL_LADDER` (rieles y líneas numeradas), `EL_WIRE`, numeración automática |
+| M3 ✅ | Escalera + cables | `EL_LADDER` (rieles y columnas numeradas), `EL_WIRE` con enganche a bornes/rieles y numeración por potencial |
 | M4 | Referencias cruzadas | Actualización automática de tablas bajo bobinas y en contactos |
 | M5 | Fuerza | Símbolos trifilares y unifilares, contactos principales ligados a su bobina |
 | M6 | PLC | `EL_PLCIO`: genera módulos de E/S desde CSV |

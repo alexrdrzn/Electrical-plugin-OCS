@@ -11,32 +11,57 @@ fn v(p: [f64; 2]) -> Vector3 {
     Vector3::new(p[0], p[1], 0.0)
 }
 
-/// Entidades de la definición del bloque (coordenadas locales).
-pub fn block_entities(sym: &Symbol) -> Vec<EntityType> {
-    let mut out: Vec<EntityType> = sym
-        .prims
+/// Convierte primitivas del motor a entidades, desplazadas por `offset`.
+pub fn prims_to_entities(prims: &[Prim], offset: [f64; 2]) -> Vec<EntityType> {
+    let o = |p: [f64; 2]| v([p[0] + offset[0], p[1] + offset[1]]);
+    prims
         .iter()
-        .map(|p| match *p {
-            Prim::Line { a, b } => EntityType::Line(Line::from_points(v(a), v(b))),
-            Prim::Circle { c, r } => EntityType::Circle(Circle::from_center_radius(v(c), r)),
+        .map(|p| match p {
+            Prim::Line { a, b } => EntityType::Line(Line::from_points(o(*a), o(*b))),
+            Prim::Circle { c, r } => EntityType::Circle(Circle::from_center_radius(o(*c), *r)),
             Prim::Arc { c, r, start, end } => EntityType::Arc(Arc::from_center_radius_angles(
-                v(c),
-                r,
+                o(*c),
+                *r,
                 start.to_radians(),
                 end.to_radians(),
             )),
             Prim::Text { at, height, value } => {
-                EntityType::Text(Text::with_value(value, v(at)).with_height(height))
+                EntityType::Text(Text::with_value(value.as_ref(), o(*at)).with_height(*height))
             }
         })
-        .collect();
+        .collect()
+}
+
+/// Entidades de la definición del bloque (coordenadas locales).
+pub fn block_entities(sym: &Symbol) -> Vec<EntityType> {
+    let mut out = prims_to_entities(&sym.prims, [0.0, 0.0]);
     for a in &sym.attrs {
         let mut def = AttributeDefinition::new(a.tag.into(), "Designación".into(), String::new());
         def.insertion_point = v(a.at);
         def.height = a.height;
         out.push(EntityType::AttributeDefinition(def));
     }
+    for (i, name) in sym.terminal_names(0).iter().enumerate() {
+        let mut def = AttributeDefinition::new(format!("T{}", i + 1), "Borne".into(), name.clone());
+        def.insertion_point = v(sym.terminal_label_at(i));
+        def.height = TERMINAL_TEXT;
+        out.push(EntityType::AttributeDefinition(def));
+    }
     out
+}
+
+/// Altura del texto de los números de borne.
+pub const TERMINAL_TEXT: f64 = 1.8;
+
+/// Crea la capa si no existe.
+pub fn ensure_layer(host: &mut dyn HostApi, name: &str, color: i16) {
+    if host.document().layers.get(name).is_none() {
+        host.add_layer(ocs_plugin_api::host::LayerConfig {
+            name: name.into(),
+            color: Some(ocs_plugin_api::host::codec::types::Color::from_index(color)),
+            ..Default::default()
+        });
+    }
 }
 
 /// Crea la definición del bloque si el dibujo aún no la tiene.
@@ -62,8 +87,9 @@ pub fn ensure_block(host: &mut dyn HostApi, sym: &Symbol) -> Result<(), String> 
     })
 }
 
-/// Referencia de bloque con su atributo TAG y XDATA, lista para insertar en `at`.
-pub fn make_insert(sym: &Symbol, at: [f64; 3], tag: &str) -> Insert {
+/// Referencia de bloque con atributos (TAG y bornes) y XDATA, lista para insertar en `at`.
+/// `ordinal` es el número de orden del contacto (0 si no aplica).
+pub fn make_insert(sym: &Symbol, at: [f64; 3], tag: &str, ordinal: u32) -> Insert {
     let mut ins = Insert::new(sym.block, Vector3::new(at[0], at[1], at[2]));
     for a in &sym.attrs {
         let mut att = AttributeEntity::new(a.tag.into(), tag.into());
@@ -71,6 +97,13 @@ pub fn make_insert(sym: &Symbol, at: [f64; 3], tag: &str) -> Insert {
         att.height = a.height;
         ins.attributes.push(att);
     }
-    ins.common.extended_data.upsert_record(crate::xdata::device_record(sym.id, tag));
+    for (i, name) in sym.terminal_names(ordinal).into_iter().enumerate() {
+        let p = sym.terminal_label_at(i);
+        let mut att = AttributeEntity::new(format!("T{}", i + 1), name);
+        att.insertion_point = Vector3::new(at[0] + p[0], at[1] + p[1], at[2]);
+        att.height = TERMINAL_TEXT;
+        ins.attributes.push(att);
+    }
+    ins.common.extended_data.upsert_record(crate::xdata::device_record(sym.id, tag, ordinal));
     ins
 }

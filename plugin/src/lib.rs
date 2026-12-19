@@ -5,11 +5,15 @@
 
 mod blocks;
 mod insert;
+mod ladder_cmd;
+mod scan;
+mod wire_cmd;
 mod xdata;
 
 use elec_engine::symbols::{self, Symbol};
 use elec_engine::{next_free, Designation, DeviceKind};
-use ocs_plugin_api::host::{BuiltinPlugin, EntityType, HostApi};
+use elec_engine::wiring::SnapSet;
+use ocs_plugin_api::host::{BuiltinPlugin, HostApi};
 use ocs_plugin_api::manifest::{ApiVersion, PluginManifest};
 use ocs_plugin_api::ribbon::{CadModule, IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
 
@@ -68,6 +72,13 @@ impl CadModule for ElecModule {
                 })
                 .collect();
             vec![
+                RibbonGroup {
+                    title: "Esquema",
+                    tools: vec![
+                        RibbonItem::LargeTool(tool("EL_LADDER", "Escalera", IconKind::Glyph("☰"))),
+                        RibbonItem::LargeTool(tool("EL_WIRE", "Cable", IconKind::Glyph("⌐"))),
+                    ],
+                },
                 RibbonGroup { title: "Símbolos IEC", tools: symbols },
                 RibbonGroup {
                     title: "Proyecto",
@@ -80,33 +91,6 @@ impl CadModule for ElecModule {
             ]
         })
     }
-}
-
-/// Designaciones de todos los dispositivos eléctricos del dibujo, con su símbolo.
-fn existing_devices(host: &mut dyn HostApi) -> Vec<(String, Designation)> {
-    let mut out = Vec::new();
-    let mut offset = 0u64;
-    loop {
-        let q = format!(
-            r#"{{"type":"INSERT","xdata_app":"{}","offset":{offset},"limit":2000}}"#,
-            xdata::APP
-        );
-        let Ok(page) = host.query_entities(&q) else { break };
-        for e in &page.entities {
-            let EntityType::Insert(ins) = e else { continue };
-            let Some(rec) = ins.common.extended_data.get_record(xdata::APP) else { continue };
-            if let (Some(sym), Some(tag)) = (xdata::get(rec, "SYM"), xdata::get(rec, "TAG")) {
-                if let Ok(d) = Designation::parse(tag) {
-                    out.push((sym.to_string(), d));
-                }
-            }
-        }
-        match page.next_offset {
-            Some(n) => offset = n,
-            None => break,
-        }
-    }
-    out
 }
 
 /// Designación sugerida: los contactos heredan la última bobina; el resto, el siguiente número libre.
@@ -130,9 +114,28 @@ impl ElecPlugin {
             host.push_error(&format!("No se pudo crear el bloque {}: {e}", sym.block));
             return;
         }
-        let devices = existing_devices(host);
+        let scanned = scan::scan(host);
+        let devices: Vec<_> = scanned.devices.iter().map(|d| (d.symbol.clone(), d.tag.clone())).collect();
         let tag = suggest(&sym, &devices).to_string();
-        host.start_interactive(Box::new(insert::InsertSymbol::new(sym, tag)));
+        // El orden se resuelve con la designación final (el usuario puede cambiarla).
+        let ordinal = Box::new(move |tag: &str| {
+            Designation::parse(tag).map_or(1, |d| symbols::next_ordinal(scanned.ordinals_of(&d)))
+        });
+        host.start_interactive(Box::new(insert::InsertSymbol::new(sym, tag, ordinal)));
+    }
+
+    fn start_ladder(&self, host: &mut dyn HostApi) {
+        blocks::ensure_layer(host, ladder_cmd::LAYER, 8);
+        let next = scan::scan(host).next_sheet();
+        host.start_interactive(Box::new(ladder_cmd::LadderCmd::new(next)));
+    }
+
+    fn start_wire(&self, host: &mut dyn HostApi) {
+        blocks::ensure_layer(host, wire_cmd::LAYER, 1);
+        blocks::ensure_layer(host, wire_cmd::LABEL_LAYER, 7);
+        let s = scan::scan(host);
+        let snaps = SnapSet::new(s.terminals(), s.ladders.clone());
+        host.start_interactive(Box::new(wire_cmd::WireCmd::new(snaps, &s.wire_numbers, s.potentials)));
     }
 }
 
@@ -152,6 +155,17 @@ impl BuiltinPlugin for ElecPlugin {
                 symbols::iec_library().len()
             ));
             return true;
+        }
+        match cmd.as_str() {
+            "EL_LADDER" => {
+                self.start_ladder(host);
+                return true;
+            }
+            "EL_WIRE" => {
+                self.start_wire(host);
+                return true;
+            }
+            _ => {}
         }
         if let Some(rest) = cmd.strip_prefix(INS_PREFIX) {
             return match symbols::find(&format!("IEC_{rest}")) {

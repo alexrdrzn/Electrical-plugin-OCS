@@ -17,7 +17,7 @@ pub enum Prim {
     /// Arco antihorario de `start` a `end` (grados).
     Arc { c: [f64; 2], r: f64, start: f64, end: f64 },
     /// Texto fijo (no editable) dentro del símbolo.
-    Text { at: [f64; 2], height: f64, value: &'static str },
+    Text { at: [f64; 2], height: f64, value: std::borrow::Cow<'static, str> },
 }
 
 /// Punto de conexión de un cable.
@@ -217,8 +217,8 @@ pub fn iec_library() -> Vec<Symbol> {
             l([0.0, 5.0], [0.0, 0.0]),
             l([5.0, 5.0], [5.0, side_y]),
             Prim::Circle { c: [0.0, -6.0], r: 6.0 },
-            Prim::Text { at: [-1.2, -6.2], height: 3.0, value: "M" },
-            Prim::Text { at: [-1.6, -9.6], height: 2.0, value: "3~" },
+            Prim::Text { at: [-1.2, -6.2], height: 3.0, value: "M".into() },
+            Prim::Text { at: [-1.6, -9.6], height: 2.0, value: "3~".into() },
         ],
         terminals: vec![
             Terminal { name: "U1", at: [-5.0, 5.0] },
@@ -255,6 +255,41 @@ pub fn iec_library() -> Vec<Symbol> {
     });
 
     v
+}
+
+impl Symbol {
+    /// `true` para contactos auxiliares numerados por orden (13-14, 23-24…).
+    pub fn is_ordinal_contact(&self) -> bool {
+        matches!(self.kind, DeviceKind::ContactNo | DeviceKind::ContactNc)
+    }
+
+    /// Nombres de terminal reales. En contactos auxiliares el primer dígito es el
+    /// número de orden (IEC 60947): NA `n3`/`n4`, NC `n1`/`n2`.
+    pub fn terminal_names(&self, ordinal: u32) -> Vec<String> {
+        self.terminals
+            .iter()
+            .map(|t| {
+                if self.is_ordinal_contact() && ordinal > 0 {
+                    format!("{ordinal}{}", &t.name[t.name.len() - 1..])
+                } else {
+                    t.name.to_string()
+                }
+            })
+            .collect()
+    }
+
+    /// Posición de la etiqueta del terminal `i`: a la derecha del pin, hacia dentro.
+    pub fn terminal_label_at(&self, i: usize) -> [f64; 2] {
+        let t = &self.terminals[i];
+        let dy = if t.at[1] > 0.0 { -2.2 } else { 0.9 };
+        [t.at[0] + 0.8, t.at[1] + dy]
+    }
+}
+
+/// Siguiente número de orden libre para un contacto de `tag` (1..9).
+pub fn next_ordinal(used: impl IntoIterator<Item = u32>) -> u32 {
+    let used: std::collections::BTreeSet<u32> = used.into_iter().collect();
+    (1..=9).find(|n| !used.contains(n)).unwrap_or(1)
 }
 
 /// Busca un símbolo por id (sin distinguir mayúsculas).
@@ -316,6 +351,18 @@ mod tests {
         assert!(find("iec_contacto_na").unwrap().inherits_tag);
         assert!(!find("IEC_BOBINA").unwrap().inherits_tag);
         assert!(find("NOPE").is_none());
+    }
+
+    #[test]
+    fn ordinal_terminal_names() {
+        let no = find("IEC_CONTACTO_NA").unwrap();
+        let nc = find("IEC_CONTACTO_NC").unwrap();
+        assert_eq!(no.terminal_names(2), vec!["23", "24"]);
+        assert_eq!(nc.terminal_names(3), vec!["31", "32"]);
+        assert_eq!(no.terminal_names(0), vec!["13", "14"]);
+        assert_eq!(find("IEC_BOBINA").unwrap().terminal_names(4), vec!["A1", "A2"]);
+        assert_eq!(next_ordinal([1, 3]), 2);
+        assert_eq!(next_ordinal([]), 1);
     }
 
     #[test]
