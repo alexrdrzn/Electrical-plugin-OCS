@@ -254,13 +254,143 @@ pub fn iec_library() -> Vec<Symbol> {
         attrs: tag_left(-14.0),
     });
 
+    v.extend(power_symbols());
+    v
+}
+
+/// Bornes de un aparato de 3 polos: 1,3,5 arriba y 2,4,6 abajo, en x = -5, 0, 5.
+fn three_pole_terminals() -> Vec<Terminal> {
+    vec![
+        Terminal { name: "1", at: [-5.0, 5.0] },
+        Terminal { name: "3", at: [0.0, 5.0] },
+        Terminal { name: "5", at: [5.0, 5.0] },
+        Terminal { name: "2", at: [-5.0, -5.0] },
+        Terminal { name: "4", at: [0.0, -5.0] },
+        Terminal { name: "6", at: [5.0, -5.0] },
+    ]
+}
+
+/// Cruz de función interruptor (×) sobre el contacto fijo.
+fn breaker_cross(x: f64) -> Vec<Prim> {
+    vec![l([x - 0.7, 2.7], [x + 0.7, 1.3]), l([x - 0.7, 1.3], [x + 0.7, 2.7])]
+}
+
+/// Elemento térmico (bimetal) en un conductor vertical, entre y=+2 y y=-2.
+fn bimetal(x: f64) -> Vec<Prim> {
+    vec![
+        l([x, 2.0], [x, 0.8]),
+        l([x, 0.8], [x + 1.0, 0.8]),
+        l([x + 1.0, 0.8], [x + 1.0, -0.8]),
+        l([x + 1.0, -0.8], [x, -0.8]),
+        l([x, -0.8], [x, -2.0]),
+    ]
+}
+
+fn rect(a: [f64; 2], b: [f64; 2]) -> Vec<Prim> {
+    vec![l(a, [b[0], a[1]]), l([b[0], a[1]], b), l(b, [a[0], b[1]]), l([a[0], b[1]], a)]
+}
+
+/// Símbolos de fuerza: aparatos de 3 polos y contacto auxiliar del térmico.
+fn power_symbols() -> Vec<Symbol> {
+    let mut v = Vec::new();
+
+    let mut breaker = Vec::new();
+    for x in [-5.0, 0.0, 5.0] {
+        breaker.extend(no_contact(x));
+        breaker.extend(breaker_cross(x));
+    }
+    breaker.extend(dashed([-6.0, 0.25], [4.0, 0.25], 0.6));
+    let mut motor_cb = breaker.clone();
+    v.push(Symbol {
+        id: "IEC_INTERRUPTOR_3P",
+        name: "Interruptor automático (3 polos)",
+        block: "OCS_IEC_INTERRUPTOR_3P",
+        kind: DeviceKind::Coil,
+        class: "Q",
+        inherits_tag: false,
+        prims: breaker,
+        terminals: three_pole_terminals(),
+        attrs: tag_left(-14.0),
+    });
+
+    // Guardamotor: interruptor + disparo térmico (bimetal) y magnético (I>).
+    motor_cb.extend(dashed([-6.0, 0.25], [-9.0, 0.25], 0.6));
+    motor_cb.extend(rect([-13.0, -1.5], [-9.0, 2.0]));
+    motor_cb.push(Prim::Text { at: [-12.6, -0.5], height: 1.6, value: "I>".into() });
+    motor_cb.extend(rect([-13.0, 2.0], [-9.0, 5.5]));
+    motor_cb.extend([
+        l([-12.0, 3.0], [-11.0, 3.0]),
+        l([-11.0, 3.0], [-11.0, 4.5]),
+        l([-11.0, 4.5], [-10.0, 4.5]),
+    ]);
+    v.push(Symbol {
+        id: "IEC_GUARDAMOTOR",
+        name: "Guardamotor (3 polos)",
+        block: "OCS_IEC_GUARDAMOTOR",
+        kind: DeviceKind::Coil,
+        class: "Q",
+        inherits_tag: false,
+        prims: motor_cb,
+        terminals: three_pole_terminals(),
+        attrs: vec![AttrSlot { tag: "TAG", at: [-19.0, -0.9], height: 2.5 }],
+    });
+
+    // Relé térmico: tres conductores con bimetal dentro de un rectángulo.
+    let mut overload = rect([-7.5, -2.0], [7.5, 2.0]);
+    for x in [-5.0, 0.0, 5.0] {
+        overload.push(l([x, 5.0], [x, 2.0]));
+        overload.push(l([x, -2.0], [x, -5.0]));
+        overload.extend(bimetal(x));
+    }
+    v.push(Symbol {
+        id: "IEC_RELE_TERMICO",
+        name: "Relé térmico (3 polos)",
+        block: "OCS_IEC_RELE_TERMICO",
+        kind: DeviceKind::Coil,
+        class: "F",
+        inherits_tag: false,
+        prims: overload,
+        terminals: three_pole_terminals(),
+        attrs: tag_left(-14.0),
+    });
+
+    // Contacto NC 95-96 del térmico, accionado por el bimetal.
+    let mut nc = nc_contact(0.0);
+    nc.extend(dashed([0.9, 0.3], [-4.0, 0.3], 0.6));
+    nc.extend(rect([-6.5, -0.7], [-4.0, 1.3]));
+    nc.extend([l([-5.8, -0.2], [-5.2, -0.2]), l([-5.2, -0.2], [-5.2, 0.8]), l([-5.2, 0.8], [-4.6, 0.8])]);
+    v.push(Symbol {
+        id: "IEC_TERMICO_NC",
+        name: "Contacto del térmico 95-96",
+        block: "OCS_IEC_TERMICO_NC",
+        kind: DeviceKind::ContactNc,
+        class: "F",
+        inherits_tag: true,
+        prims: nc,
+        terminals: two_pole("95", "96"),
+        attrs: tag_left(-12.0),
+    });
+
     v
 }
 
 impl Symbol {
     /// `true` para contactos auxiliares numerados por orden (13-14, 23-24…).
+    /// Los de bornes fijos (95-96 del térmico) no se numeran por orden.
     pub fn is_ordinal_contact(&self) -> bool {
         matches!(self.kind, DeviceKind::ContactNo | DeviceKind::ContactNc)
+            && self.terminals.iter().all(|t| ["11", "12", "13", "14"].contains(&t.name))
+    }
+
+    /// Polos de paso (índice de borne de entrada, de salida): `1→2`, `3→4`, `5→6`.
+    /// Solo en aparatos de 3 polos con bornes 1,3,5 / 2,4,6.
+    pub fn poles(&self) -> Vec<(usize, usize)> {
+        let names: Vec<&str> = self.terminals.iter().map(|t| t.name).collect();
+        if names == ["1", "3", "5", "2", "4", "6"] {
+            vec![(0, 3), (1, 4), (2, 5)]
+        } else {
+            Vec::new()
+        }
     }
 
     /// Nombres de terminal reales. En contactos auxiliares el primer dígito es el
@@ -330,7 +460,7 @@ mod tests {
     #[test]
     fn library_is_consistent() {
         let lib = iec_library();
-        assert_eq!(lib.len(), 8);
+        assert_eq!(lib.len(), 12);
         let mut ids = std::collections::HashSet::new();
         for s in &lib {
             assert!(ids.insert(s.id), "id duplicado {}", s.id);
@@ -363,6 +493,18 @@ mod tests {
         assert_eq!(find("IEC_BOBINA").unwrap().terminal_names(4), vec!["A1", "A2"]);
         assert_eq!(next_ordinal([1, 3]), 2);
         assert_eq!(next_ordinal([]), 1);
+    }
+
+    #[test]
+    fn power_poles_and_fixed_contacts() {
+        let q = find("IEC_GUARDAMOTOR").unwrap();
+        assert_eq!(q.poles(), vec![(0, 3), (1, 4), (2, 5)]);
+        assert!(find("IEC_CONTACTOS_POTENCIA").unwrap().poles().len() == 3);
+        assert!(find("IEC_BOBINA").unwrap().poles().is_empty());
+        let t = find("IEC_TERMICO_NC").unwrap();
+        assert!(!t.is_ordinal_contact());
+        assert_eq!(t.terminal_names(2), vec!["95", "96"]);
+        assert!(t.inherits_tag);
     }
 
     #[test]

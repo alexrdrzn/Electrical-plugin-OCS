@@ -41,7 +41,7 @@ ocs-electrical/
 | M2 ✅ | Símbolos + inserción | Comandos `EL_INS_*`: insertan símbolo, piden designación, guardan XDATA |
 | M3 ✅ | Escalera + cables | `EL_LADDER` (rieles y columnas numeradas), `EL_WIRE` con enganche a bornes/rieles y numeración por potencial |
 | M4 ✅ | Referencias cruzadas | `EL_XREF`: tablas bajo bobinas y referencia en contactos, avisos de huérfanos/duplicados |
-| M5 | Fuerza | Símbolos trifilares y unifilares, contactos principales ligados a su bobina |
+| M5 ✅ | Fuerza | `EL_LADDER3F` (L1/L2/L3/PE), interruptor, guardamotor y relé térmico trifilares, numeración por fase (`201L1`) a través de los polos, contacto 95-96 referenciado. Unifilar pendiente |
 | M6 | PLC | `EL_PLCIO`: genera módulos de E/S desde CSV |
 | M7 | Reportes | BOM, cables, bornes, E/S, verificación |
 | M8 | Tableros | Layout de gabinete con footprints y regletas desde el proyecto |
@@ -50,7 +50,8 @@ ocs-electrical/
 
 - **Norma inicial: IEC** (símbolos IEC 60617, designaciones IEC 81346). El motor no impide agregar NFPA/JIC después.
 
-- **Cables a rieles: llevan el nombre del riel** (`L+`, `M`), no un número.
+- **Cables a rieles: llevan el nombre del riel** (`L+`, `M`, `L1`…), no un número.
+- **Fuerza: número de cable = base + fase** (`201L1`); los tres polos de un aparato comparten la base.
 
 ## Decisiones abiertas
 

@@ -67,6 +67,14 @@ impl Potentials {
         })
     }
 
+    /// Número del potencial de un extremo concreto, si se conoce.
+    pub fn get<'a>(&'a self, e: &'a Endpoint) -> Option<&'a str> {
+        match e {
+            Endpoint::Rail { label } => Some(label.as_str()),
+            _ => self.by_endpoint.get(&e.encode()).map(String::as_str),
+        }
+    }
+
     pub fn record(&mut self, a: &Endpoint, b: &Endpoint, number: &str) {
         for e in [a, b] {
             if e.is_connected() {

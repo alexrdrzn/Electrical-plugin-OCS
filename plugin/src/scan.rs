@@ -21,6 +21,8 @@ pub struct Scan {
     pub devices: Vec<PlacedDevice>,
     pub ladders: Vec<Ladder>,
     pub wire_numbers: Vec<String>,
+    /// Cables existentes: (número, extremo A, extremo B).
+    pub wires: Vec<(String, Endpoint, Endpoint)>,
     /// Extremos de los cables existentes, para la numeración por potencial.
     pub potentials: Potentials,
     /// Textos de referencias cruzadas generados (se regeneran con `EL_XREF`).
@@ -54,6 +56,38 @@ impl Scan {
         self.ladders.iter().find_map(|l| l.sheet_ref_at(p))
     }
 
+    /// Polos de paso de los aparatos de fuerza colocados.
+    pub fn poles(&self) -> elec_engine::power::PoleMap {
+        let mut m = elec_engine::power::PoleMap::default();
+        for d in &self.devices {
+            if let Some(sym) = symbols::find(&d.symbol) {
+                let poles = sym.poles();
+                if !poles.is_empty() {
+                    m.add_device(&d.tag.to_string(), &sym.terminal_names(d.ordinal), &poles);
+                }
+            }
+        }
+        m
+    }
+
+    /// Base de número ya usada por cada salida de aparato, según los cables existentes.
+    pub fn group_bases(&self) -> std::collections::HashMap<String, String> {
+        let poles = self.poles();
+        let mut out = std::collections::HashMap::new();
+        for (num, a, b) in &self.wires {
+            let Some((base, _)) = elec_engine::power::split_phase(num) else { continue };
+            if base.is_empty() {
+                continue;
+            }
+            for e in [a, b] {
+                if let Some(o) = poles.output(e) {
+                    out.entry(o.group.clone()).or_insert_with(|| base.to_string());
+                }
+            }
+        }
+        out
+    }
+
     pub fn next_sheet(&self) -> u32 {
         self.ladders.iter().map(|l| l.sheet).max().unwrap_or(0) + 1
     }
@@ -69,6 +103,7 @@ impl Scan {
             let b = Endpoint::decode(xdata::get(rec, "B").unwrap_or(""));
             self.potentials.record(&a, &b, n);
             self.wire_numbers.push(n.to_string());
+            self.wires.push((n.to_string(), a, b));
         } else if let (EntityType::Insert(ins), Some(sym), Some(tag)) =
             (entity, xdata::get(rec, "SYM"), xdata::get(rec, "TAG"))
         {

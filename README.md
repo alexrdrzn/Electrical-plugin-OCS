@@ -12,8 +12,9 @@ profesionales: control, fuerza, PLC y tableros. Licencia GPL-3.0-or-later.
 | Comando | Qué hace |
 |---|---|
 | `EL_ABOUT` | Verifica la carga del plugin |
-| `EL_LADDER` | Escalera IEC: pide hoja, columnas y esquina; dibuja rieles `L+`/`M` y la banda de columnas |
-| `EL_WIRE` | Cable ortogonal: se engancha a bornes y rieles, se cierra solo al llegar a uno y se numera por potencial: los cables a un riel llevan su nombre (`L+`, `M`); el resto `hoja`+`columna` (`101`, `101A`…); fuera de una escalera, `W1`, `W2`… |
+| `EL_LADDER` | Escalera de control IEC: pide hoja, rieles, columnas y esquina; rieles `L+`/`M` por defecto (un número en la pregunta de rieles se toma como columnas) |
+| `EL_LADDER3F` | Escalera de fuerza: rieles `L1`,`L2`,`L3` arriba y `PE` abajo (editables, p. ej. `L1,L2,L3,N,PE`) |
+| `EL_WIRE` | Cable ortogonal: se engancha a bornes y rieles, se cierra solo al llegar a uno y se numera por potencial: los cables a un riel llevan su nombre (`L+`, `M`); el resto `hoja`+`columna` (`101`, `101A`…); fuera de una escalera, `W1`, `W2`…. En fuerza, el cable que sale de un polo toma la fase de su entrada: `201L1`, `201L2`, `201L3`, con la misma base para los tres polos. Punto de unión al tocar un riel |
 | `EL_XREF` | Regenera las referencias cruzadas: tabla de contactos bajo cada bobina (`13-14 /1.2`, polos de potencia, NA, NC) y posición de la bobina bajo cada contacto (`/1.1`); avisa de contactos sin bobina y bobinas duplicadas. Repetible: borra y recrea sus textos (capa `EL_REFERENCIAS`) en un solo deshacer |
 | `EL_INS_BOBINA` | Bobina de contactor/relé (`-K`) |
 | `EL_INS_CONTACTO_NA` / `EL_INS_CONTACTO_NC` | Contacto auxiliar; hereda la designación de la última bobina y toma el siguiente número de orden (13-14, 23-24…; NC 11-12, 21-22…) |
@@ -21,6 +22,10 @@ profesionales: control, fuerza, PLC y tableros. Licencia GPL-3.0-or-later.
 | `EL_INS_PULSADOR_NA` / `EL_INS_PULSADOR_NC` | Pulsador (`-S`) |
 | `EL_INS_LAMPARA` | Lámpara de señalización (`-H`) |
 | `EL_INS_MOTOR_3F` | Motor trifásico (`-M`) |
+| `EL_INS_INTERRUPTOR_3P` | Interruptor tripolar (`-Q`) |
+| `EL_INS_GUARDAMOTOR` | Guardamotor con disparo térmico y magnético (`-Q`) |
+| `EL_INS_RELE_TERMICO` | Relé térmico de 3 polos (`-F`) |
+| `EL_INS_TERMICO_NC` | Contacto 95-96 del relé térmico; hereda su designación y aparece en su tabla de referencias |
 
 Cada inserción pide la designación (Enter acepta la sugerida, p. ej. `-K3`; se puede teclear
 `K5` o `+TC1-K5`) y luego el punto. El símbolo se inserta como bloque DWG `OCS_IEC_*` con
@@ -31,6 +36,10 @@ atributo `TAG` y XDATA `OCS_ELEC` (`V=1`, `SYM=…`, `TAG=…`), que sobrevive a
 Ejemplo (arranque/paro con autorretención y lámpara en la hoja 1; fuerza del motor en la hoja 2, con referencias cruzadas), hecho solo con los comandos del plugin:
 
 ![Escalera](docs/img/escalera-arranque-paro.png)
+
+Arranque directo (M5): circuito de fuerza con fases numeradas y control con el contacto 95-96 del térmico.
+
+![Arranque directo](docs/img/arranque-directo.png)
 
 ## Compilar
 

@@ -1,6 +1,7 @@
 //! `EL_LADDER`: dibuja una escalera IEC (rieles + banda de columnas).
 //!
-//! Flujo: `Hoja <n>:` → `Columnas <10>:` → `Esquina superior izquierda:`.
+//! Flujo: `Hoja <n>:` → `Rieles <L+,M>:` → `Columnas <10>:` → `Esquina superior izquierda:`.
+//! `EL_LADDER` propone `L+,M` (control) y `EL_LADDER3F` `L1,L2,L3,PE` (fuerza).
 
 use crate::{blocks, xdata};
 use elec_engine::ladder::Ladder;
@@ -13,24 +14,33 @@ pub const LAYER: &str = "EL_ESCALERA";
 
 enum Stage {
     Sheet,
+    Rails,
     Columns,
     Point,
 }
 
 pub struct LadderCmd {
     sheet: u32,
+    rails: Vec<String>,
     columns: u32,
     stage: Stage,
     error: Option<String>,
 }
 
 impl LadderCmd {
-    pub fn new(next_sheet: u32) -> Self {
-        Self { sheet: next_sheet, columns: 10, stage: Stage::Sheet, error: None }
+    pub fn new(next_sheet: u32, rails: &[&str]) -> Self {
+        Self {
+            sheet: next_sheet,
+            rails: rails.iter().map(|s| s.to_string()).collect(),
+            columns: 10,
+            stage: Stage::Sheet,
+            error: None,
+        }
     }
 
     fn ladder(&self, at: [f64; 3]) -> Ladder {
-        Ladder::new(self.sheet, [at[0], at[1]], self.columns)
+        let rails: Vec<&str> = self.rails.iter().map(String::as_str).collect();
+        Ladder::with_rails(self.sheet, [at[0], at[1]], self.columns, &rails)
     }
 
     /// Entidades de la escalera; el riel superior (la primera) lleva el XDATA.
@@ -59,6 +69,7 @@ impl InteractiveCommand for LadderCmd {
         let err = self.error.as_deref().map(|e| format!("{e}. ")).unwrap_or_default();
         match self.stage {
             Stage::Sheet => format!("{err}Escalera — hoja <{}>:", self.sheet),
+            Stage::Rails => format!("{err}Rieles, de arriba abajo <{}>:", self.rails.join(",")),
             Stage::Columns => format!("{err}Columnas <{}>:", self.columns),
             Stage::Point => "Esquina superior izquierda (inicio del riel superior):".into(),
         }
@@ -67,6 +78,7 @@ impl InteractiveCommand for LadderCmd {
     fn input_kind(&self) -> InteractiveInputKind {
         match self.stage {
             Stage::Point => InteractiveInputKind::Point,
+            Stage::Rails => InteractiveInputKind::FreeText,
             _ => InteractiveInputKind::SingleToken,
         }
     }
@@ -75,13 +87,27 @@ impl InteractiveCommand for LadderCmd {
         let empty = text.trim().is_empty();
         match self.stage {
             Stage::Sheet => match (empty, Self::parse_positive(text, 9999)) {
-                (true, _) => self.stage = Stage::Columns,
+                (true, _) => self.stage = Stage::Rails,
                 (_, Some(n)) => {
                     self.sheet = n;
                     self.error = None;
-                    self.stage = Stage::Columns;
+                    self.stage = Stage::Rails;
                 }
                 _ => self.error = Some(format!("Hoja inválida «{}»", text.trim())),
+            },
+            // Un número aquí son las columnas: se conservan los rieles por defecto.
+            Stage::Rails if !empty && text.trim().parse::<u32>().is_ok() => {
+                self.stage = Stage::Columns;
+                return self.on_text_input(text);
+            }
+            Stage::Rails => match (empty, Ladder::parse_rails(text)) {
+                (true, _) => self.stage = Stage::Columns,
+                (_, Some(r)) => {
+                    self.rails = r;
+                    self.error = None;
+                    self.stage = Stage::Columns;
+                }
+                _ => self.error = Some(format!("Rieles inválidos «{}» (p. ej. L1,L2,L3,PE)", text.trim())),
             },
             Stage::Columns => match (empty, Self::parse_positive(text, 99)) {
                 (true, _) => self.stage = Stage::Point,
@@ -99,7 +125,8 @@ impl InteractiveCommand for LadderCmd {
 
     fn on_enter(&mut self) -> CommandStep {
         self.stage = match self.stage {
-            Stage::Sheet => Stage::Columns,
+            Stage::Sheet => Stage::Rails,
+            Stage::Rails => Stage::Columns,
             Stage::Columns => Stage::Point,
             Stage::Point => return CommandStep::Cancel,
         };
@@ -142,13 +169,18 @@ mod tests {
 
     #[test]
     fn prompts_and_commit() {
-        let mut c = LadderCmd::new(2);
+        let mut c = LadderCmd::new(2, elec_engine::ladder::CONTROL_RAILS);
         assert!(c.prompt().contains("<2>"));
         c.on_text_input("abc");
         assert!(c.prompt().starts_with("Hoja inválida"));
         c.on_text_input("5");
+        assert!(c.prompt().contains("<L+,M>"));
+        c.on_text_input("L1,L1");
+        assert!(c.prompt().starts_with("Rieles inválidos"));
+        c.on_text_input("l1 l2 l3 pe");
         c.on_text_input("");
         assert_eq!((c.sheet, c.columns), (5, 10));
+        assert_eq!(c.rails, vec!["L1", "L2", "L3", "PE"]);
         match c.on_point([0.0, 200.0, 0.0]) {
             CommandStep::CommitManyAndEnd(ents) => {
                 let EntityType::Line(top) = &ents[0] else { panic!() };
@@ -164,5 +196,15 @@ mod tests {
             }
             _ => panic!(),
         }
+    }
+
+    #[test]
+    fn number_at_rails_means_columns() {
+        let mut c = LadderCmd::new(1, elec_engine::ladder::POWER_RAILS);
+        c.on_text_input("3");
+        c.on_text_input("6");
+        assert_eq!((c.sheet, c.columns), (3, 6));
+        assert_eq!(c.rails, vec!["L1", "L2", "L3", "PE"]);
+        assert!(matches!(c.stage, Stage::Point));
     }
 }

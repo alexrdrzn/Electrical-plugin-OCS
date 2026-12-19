@@ -43,6 +43,8 @@ fn glyph(sym: &Symbol) -> &'static str {
         "S" => "⏻",
         "H" => "⊗",
         "M" => "Ⓜ",
+        "Q" => "⊠",
+        "F" => "⌇",
         _ => "◆",
     }
 }
@@ -76,7 +78,8 @@ impl CadModule for ElecModule {
                 RibbonGroup {
                     title: "Esquema",
                     tools: vec![
-                        RibbonItem::LargeTool(tool("EL_LADDER", "Escalera", IconKind::Glyph("☰"))),
+                        RibbonItem::LargeTool(tool("EL_LADDER", "Escalera control", IconKind::Glyph("☰"))),
+                        RibbonItem::LargeTool(tool("EL_LADDER3F", "Escalera fuerza", IconKind::Glyph("≡"))),
                         RibbonItem::LargeTool(tool("EL_WIRE", "Cable", IconKind::Glyph("⌐"))),
                         RibbonItem::LargeTool(tool("EL_XREF", "Referencias", IconKind::Glyph("⇄"))),
                     ],
@@ -126,10 +129,10 @@ impl ElecPlugin {
         host.start_interactive(Box::new(insert::InsertSymbol::new(sym, tag, ordinal)));
     }
 
-    fn start_ladder(&self, host: &mut dyn HostApi) {
+    fn start_ladder(&self, host: &mut dyn HostApi, rails: &[&str]) {
         blocks::ensure_layer(host, ladder_cmd::LAYER, 8);
         let next = scan::scan(host).next_sheet();
-        host.start_interactive(Box::new(ladder_cmd::LadderCmd::new(next)));
+        host.start_interactive(Box::new(ladder_cmd::LadderCmd::new(next, rails)));
     }
 
     fn start_wire(&self, host: &mut dyn HostApi) {
@@ -137,7 +140,9 @@ impl ElecPlugin {
         blocks::ensure_layer(host, wire_cmd::LABEL_LAYER, 7);
         let s = scan::scan(host);
         let snaps = SnapSet::new(s.terminals(), s.ladders.clone());
-        host.start_interactive(Box::new(wire_cmd::WireCmd::new(snaps, &s.wire_numbers, s.potentials)));
+        let (poles, bases) = (s.poles(), s.group_bases());
+        let cmd = wire_cmd::WireCmd::new(snaps, &s.wire_numbers, s.potentials).with_power(poles, bases);
+        host.start_interactive(Box::new(cmd));
     }
 }
 
@@ -160,7 +165,11 @@ impl BuiltinPlugin for ElecPlugin {
         }
         match cmd.as_str() {
             "EL_LADDER" => {
-                self.start_ladder(host);
+                self.start_ladder(host, elec_engine::ladder::CONTROL_RAILS);
+                return true;
+            }
+            "EL_LADDER3F" => {
+                self.start_ladder(host, elec_engine::ladder::POWER_RAILS);
                 return true;
             }
             "EL_WIRE" => {
