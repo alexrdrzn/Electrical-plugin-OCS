@@ -1,0 +1,328 @@
+//! Librería de símbolos IEC 60617 como datos puros.
+//!
+//! Cada símbolo se describe con primitivas geométricas simples (mm), sus
+//! terminales de conexión y los atributos que muestra. El plugin traduce esto
+//! a un bloque DWG; el motor no conoce el formato.
+//!
+//! Convención: trayectorias de corriente **verticales** (estilo IEC),
+//! origen del símbolo en su centro, terminales de 2 polos en (0, ±5).
+
+use crate::DeviceKind;
+
+/// Primitiva geométrica en coordenadas locales del símbolo (mm).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Prim {
+    Line { a: [f64; 2], b: [f64; 2] },
+    Circle { c: [f64; 2], r: f64 },
+    /// Arco antihorario de `start` a `end` (grados).
+    Arc { c: [f64; 2], r: f64, start: f64, end: f64 },
+    /// Texto fijo (no editable) dentro del símbolo.
+    Text { at: [f64; 2], height: f64, value: &'static str },
+}
+
+/// Punto de conexión de un cable.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Terminal {
+    pub name: &'static str,
+    pub at: [f64; 2],
+}
+
+/// Posición de un atributo visible (p. ej. la designación).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AttrSlot {
+    pub tag: &'static str,
+    pub at: [f64; 2],
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Symbol {
+    /// Identificador estable (se guarda en XDATA).
+    pub id: &'static str,
+    /// Nombre para el usuario.
+    pub name: &'static str,
+    /// Nombre del bloque DWG.
+    pub block: &'static str,
+    pub kind: DeviceKind,
+    /// Letra de clase IEC 81346 para autonumerar (`K`, `S`, `H`, `M`…).
+    pub class: &'static str,
+    /// `true` si toma la designación de su bobina (contactos), en vez de un número nuevo.
+    pub inherits_tag: bool,
+    pub prims: Vec<Prim>,
+    pub terminals: Vec<Terminal>,
+    pub attrs: Vec<AttrSlot>,
+}
+
+fn l(a: [f64; 2], b: [f64; 2]) -> Prim {
+    Prim::Line { a, b }
+}
+
+/// Línea discontinua (unión mecánica) como segmentos cortos.
+fn dashed(a: [f64; 2], b: [f64; 2], dash: f64) -> Vec<Prim> {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = (dx * dx + dy * dy).sqrt();
+    let n = (len / (2.0 * dash)).floor().max(1.0) as usize;
+    (0..n)
+        .map(|i| {
+            let t0 = (2 * i) as f64 * dash / len;
+            let t1 = ((2 * i + 1) as f64 * dash / len).min(1.0);
+            l([a[0] + dx * t0, a[1] + dy * t0], [a[0] + dx * t1, a[1] + dy * t1])
+        })
+        .collect()
+}
+
+/// Contacto NA vertical centrado en x.
+fn no_contact(x: f64) -> Vec<Prim> {
+    vec![
+        l([x, 5.0], [x, 2.0]),
+        l([x, -5.0], [x, -2.0]),
+        l([x, -2.0], [x - 2.0, 2.5]),
+    ]
+}
+
+/// Contacto NC vertical centrado en x.
+fn nc_contact(x: f64) -> Vec<Prim> {
+    vec![
+        l([x, 5.0], [x, 2.0]),
+        l([x, 2.0], [x + 1.5, 2.0]),
+        l([x, -5.0], [x, -2.0]),
+        l([x, -2.0], [x + 1.8, 2.6]),
+    ]
+}
+
+/// Accionamiento por pulsador a la izquierda, unido al contacto en `y`.
+fn pushbutton_actuator(from_x: f64, y: f64) -> Vec<Prim> {
+    let mut v = dashed([from_x, y], [-4.5, y], 0.6);
+    v.extend([
+        l([-4.5, y - 1.0], [-4.5, y + 1.0]),
+        l([-4.5, y - 1.0], [-3.9, y - 1.0]),
+        l([-4.5, y + 1.0], [-3.9, y + 1.0]),
+    ]);
+    v
+}
+
+fn two_pole(a: &'static str, b: &'static str) -> Vec<Terminal> {
+    vec![Terminal { name: a, at: [0.0, 5.0] }, Terminal { name: b, at: [0.0, -5.0] }]
+}
+
+fn tag_left(x: f64) -> Vec<AttrSlot> {
+    vec![AttrSlot { tag: "TAG", at: [x, -0.9], height: 2.5 }]
+}
+
+/// Librería base IEC (MVP).
+pub fn iec_library() -> Vec<Symbol> {
+    let mut v = Vec::new();
+
+    v.push(Symbol {
+        id: "IEC_BOBINA",
+        name: "Bobina de contactor/relé",
+        block: "OCS_IEC_BOBINA",
+        kind: DeviceKind::Coil,
+        class: "K",
+        inherits_tag: false,
+        prims: vec![
+            l([0.0, 5.0], [0.0, 2.0]),
+            l([0.0, -5.0], [0.0, -2.0]),
+            l([-3.0, -2.0], [3.0, -2.0]),
+            l([3.0, -2.0], [3.0, 2.0]),
+            l([3.0, 2.0], [-3.0, 2.0]),
+            l([-3.0, 2.0], [-3.0, -2.0]),
+        ],
+        terminals: two_pole("A1", "A2"),
+        attrs: tag_left(-9.0),
+    });
+
+    v.push(Symbol {
+        id: "IEC_CONTACTO_NA",
+        name: "Contacto auxiliar NA",
+        block: "OCS_IEC_CONTACTO_NA",
+        kind: DeviceKind::ContactNo,
+        class: "K",
+        inherits_tag: true,
+        prims: no_contact(0.0),
+        terminals: two_pole("13", "14"),
+        attrs: tag_left(-9.0),
+    });
+
+    v.push(Symbol {
+        id: "IEC_CONTACTO_NC",
+        name: "Contacto auxiliar NC",
+        block: "OCS_IEC_CONTACTO_NC",
+        kind: DeviceKind::ContactNc,
+        class: "K",
+        inherits_tag: true,
+        prims: nc_contact(0.0),
+        terminals: two_pole("11", "12"),
+        attrs: tag_left(-9.0),
+    });
+
+    let mut pb_no = no_contact(0.0);
+    pb_no.extend(pushbutton_actuator(-1.0, 0.25));
+    v.push(Symbol {
+        id: "IEC_PULSADOR_NA",
+        name: "Pulsador NA",
+        block: "OCS_IEC_PULSADOR_NA",
+        kind: DeviceKind::Other,
+        class: "S",
+        inherits_tag: false,
+        prims: pb_no,
+        terminals: two_pole("13", "14"),
+        attrs: tag_left(-11.0),
+    });
+
+    let mut pb_nc = nc_contact(0.0);
+    pb_nc.extend(pushbutton_actuator(0.9, 0.3));
+    v.push(Symbol {
+        id: "IEC_PULSADOR_NC",
+        name: "Pulsador NC",
+        block: "OCS_IEC_PULSADOR_NC",
+        kind: DeviceKind::Other,
+        class: "S",
+        inherits_tag: false,
+        prims: pb_nc,
+        terminals: two_pole("11", "12"),
+        attrs: tag_left(-11.0),
+    });
+
+    let d = 2.5 * std::f64::consts::FRAC_1_SQRT_2;
+    v.push(Symbol {
+        id: "IEC_LAMPARA",
+        name: "Lámpara de señalización",
+        block: "OCS_IEC_LAMPARA",
+        kind: DeviceKind::Other,
+        class: "H",
+        inherits_tag: false,
+        prims: vec![
+            l([0.0, 5.0], [0.0, 2.5]),
+            l([0.0, -5.0], [0.0, -2.5]),
+            Prim::Circle { c: [0.0, 0.0], r: 2.5 },
+            l([-d, -d], [d, d]),
+            l([-d, d], [d, -d]),
+        ],
+        terminals: two_pole("X1", "X2"),
+        attrs: tag_left(-9.0),
+    });
+
+    // Motor trifásico: terminales U1 V1 W1 arriba, círculo r=6 centrado en (0,-6).
+    let side_y = -6.0 + (36.0f64 - 25.0).sqrt();
+    v.push(Symbol {
+        id: "IEC_MOTOR_3F",
+        name: "Motor trifásico",
+        block: "OCS_IEC_MOTOR_3F",
+        kind: DeviceKind::Other,
+        class: "M",
+        inherits_tag: false,
+        prims: vec![
+            l([-5.0, 5.0], [-5.0, side_y]),
+            l([0.0, 5.0], [0.0, 0.0]),
+            l([5.0, 5.0], [5.0, side_y]),
+            Prim::Circle { c: [0.0, -6.0], r: 6.0 },
+            Prim::Text { at: [-1.2, -6.2], height: 3.0, value: "M" },
+            Prim::Text { at: [-1.6, -9.6], height: 2.0, value: "3~" },
+        ],
+        terminals: vec![
+            Terminal { name: "U1", at: [-5.0, 5.0] },
+            Terminal { name: "V1", at: [0.0, 5.0] },
+            Terminal { name: "W1", at: [5.0, 5.0] },
+        ],
+        attrs: vec![AttrSlot { tag: "TAG", at: [-14.0, -6.9], height: 2.5 }],
+    });
+
+    // Contactos principales de contactor (3 polos) con función contactor ("d").
+    let mut power = Vec::new();
+    for x in [-5.0, 0.0, 5.0] {
+        power.extend(no_contact(x));
+        power.push(Prim::Arc { c: [x + 0.75, 2.0], r: 0.75, start: 0.0, end: 180.0 });
+    }
+    power.extend(dashed([-6.0, 0.25], [4.0, 0.25], 0.6));
+    v.push(Symbol {
+        id: "IEC_CONTACTOS_POTENCIA",
+        name: "Contactos principales (3 polos)",
+        block: "OCS_IEC_CONTACTOS_POTENCIA",
+        kind: DeviceKind::PowerContact,
+        class: "K",
+        inherits_tag: true,
+        prims: power,
+        terminals: vec![
+            Terminal { name: "1", at: [-5.0, 5.0] },
+            Terminal { name: "3", at: [0.0, 5.0] },
+            Terminal { name: "5", at: [5.0, 5.0] },
+            Terminal { name: "2", at: [-5.0, -5.0] },
+            Terminal { name: "4", at: [0.0, -5.0] },
+            Terminal { name: "6", at: [5.0, -5.0] },
+        ],
+        attrs: tag_left(-14.0),
+    });
+
+    v
+}
+
+/// Busca un símbolo por id (sin distinguir mayúsculas).
+pub fn find(id: &str) -> Option<Symbol> {
+    iec_library().into_iter().find(|s| s.id.eq_ignore_ascii_case(id))
+}
+
+/// Contorno del símbolo como polilíneas (para vista previa), desplazado a `origin`.
+pub fn outline(sym: &Symbol, origin: [f64; 2]) -> Vec<Vec<[f64; 2]>> {
+    let o = |p: [f64; 2]| [p[0] + origin[0], p[1] + origin[1]];
+    let arc = |c: [f64; 2], r: f64, a0: f64, a1: f64| {
+        let n = 24;
+        (0..=n)
+            .map(|i| {
+                let t = (a0 + (a1 - a0) * i as f64 / n as f64).to_radians();
+                o([c[0] + r * t.cos(), c[1] + r * t.sin()])
+            })
+            .collect::<Vec<_>>()
+    };
+    sym.prims
+        .iter()
+        .filter_map(|p| match *p {
+            Prim::Line { a, b } => Some(vec![o(a), o(b)]),
+            Prim::Circle { c, r } => Some(arc(c, r, 0.0, 360.0)),
+            Prim::Arc { c, r, start, end } => {
+                let end = if end < start { end + 360.0 } else { end };
+                Some(arc(c, r, start, end))
+            }
+            Prim::Text { .. } => None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_is_consistent() {
+        let lib = iec_library();
+        assert_eq!(lib.len(), 8);
+        let mut ids = std::collections::HashSet::new();
+        for s in &lib {
+            assert!(ids.insert(s.id), "id duplicado {}", s.id);
+            assert!(s.block.starts_with("OCS_IEC_"));
+            assert!(!s.prims.is_empty() && !s.terminals.is_empty());
+            assert!(s.attrs.iter().any(|a| a.tag == "TAG"));
+            // Cada terminal toca el extremo de alguna línea del símbolo.
+            for t in &s.terminals {
+                let touches = s.prims.iter().any(|p| matches!(p,
+                    Prim::Line { a, b } if *a == t.at || *b == t.at));
+                assert!(touches, "{}: terminal {} suelto", s.id, t.name);
+            }
+        }
+    }
+
+    #[test]
+    fn contacts_inherit_and_coil_does_not() {
+        assert!(find("iec_contacto_na").unwrap().inherits_tag);
+        assert!(!find("IEC_BOBINA").unwrap().inherits_tag);
+        assert!(find("NOPE").is_none());
+    }
+
+    #[test]
+    fn outline_is_translated() {
+        let s = find("IEC_LAMPARA").unwrap();
+        let o = outline(&s, [100.0, 50.0]);
+        assert_eq!(o[0], vec![[100.0, 55.0], [100.0, 52.5]]);
+        assert_eq!(o.len(), 5);
+    }
+}

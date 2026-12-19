@@ -7,8 +7,9 @@
 
 pub mod designation;
 pub mod project;
+pub mod symbols;
 pub mod wire;
 
-pub use designation::Designation;
+pub use designation::{next_free, Designation};
 pub use project::{Device, DeviceKind, Project, Sheet, SheetRef};
 pub use wire::{WireNumbering, WireScheme};

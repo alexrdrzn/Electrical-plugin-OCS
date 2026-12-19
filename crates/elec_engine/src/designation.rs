@@ -74,6 +74,27 @@ impl Designation {
     }
 }
 
+/// Siguiente designación libre de una clase (p. ej. `K` → `-K3` si existen K1 y K2).
+/// Respeta función y ubicación: K1 en `+TC1` no ocupa K1 en `+TC2`.
+pub fn next_free<'a>(
+    class: &str,
+    function: Option<&str>,
+    location: Option<&str>,
+    existing: impl IntoIterator<Item = &'a Designation>,
+) -> Designation {
+    let class = class.to_ascii_uppercase();
+    let function = function.map(str::to_ascii_uppercase);
+    let location = location.map(str::to_ascii_uppercase);
+    let used: std::collections::BTreeSet<u32> = existing
+        .into_iter()
+        .filter(|d| d.function == function && d.location == location)
+        .filter(|d| d.class_letters() == class)
+        .filter_map(|d| d.product[class.len()..].parse().ok())
+        .collect();
+    let n = (1..).find(|n| !used.contains(n)).expect("rango agotado");
+    Designation { function, location, product: format!("{class}{n}") }
+}
+
 impl fmt::Display for Designation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(func) = &self.function {
@@ -105,6 +126,17 @@ mod tests {
         let d = Designation::parse("-QA12").unwrap();
         assert_eq!(d.to_string(), "-QA12");
         assert_eq!(d.class_letters(), "QA");
+    }
+
+    #[test]
+    fn next_free_fills_gaps_per_location() {
+        let ex: Vec<Designation> = ["+TC1-K1", "+TC1-K3", "+TC2-K1", "+TC1-KA1", "+TC1-S1"]
+            .iter()
+            .map(|s| Designation::parse(s).unwrap())
+            .collect();
+        assert_eq!(next_free("K", None, Some("tc1"), &ex).to_string(), "+TC1-K2");
+        assert_eq!(next_free("K", None, Some("TC2"), &ex).to_string(), "+TC2-K2");
+        assert_eq!(next_free("H", None, None, &ex).to_string(), "-H1");
     }
 
     #[test]

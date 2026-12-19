@@ -7,6 +7,24 @@ profesionales: control, fuerza, PLC y tableros. Licencia GPL-3.0-or-later.
 - `plugin` — cdylib que se carga en OCS (API 66, host `v2026.51`).
 - `docs/MVP.md` — alcance e hitos.
 
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `EL_ABOUT` | Verifica la carga del plugin |
+| `EL_INS_BOBINA` | Bobina de contactor/relé (`-K`) |
+| `EL_INS_CONTACTO_NA` / `EL_INS_CONTACTO_NC` | Contacto auxiliar; hereda la designación de la última bobina |
+| `EL_INS_CONTACTOS_POTENCIA` | Contactos principales 3 polos; hereda la designación de la bobina |
+| `EL_INS_PULSADOR_NA` / `EL_INS_PULSADOR_NC` | Pulsador (`-S`) |
+| `EL_INS_LAMPARA` | Lámpara de señalización (`-H`) |
+| `EL_INS_MOTOR_3F` | Motor trifásico (`-M`) |
+
+Cada inserción pide la designación (Enter acepta la sugerida, p. ej. `-K3`; se puede teclear
+`K5` o `+TC1-K5`) y luego el punto. El símbolo se inserta como bloque DWG `OCS_IEC_*` con
+atributo `TAG` y XDATA `OCS_ELEC` (`V=1`, `SYM=…`, `TAG=…`), que sobrevive al guardar y reabrir.
+
+![Símbolos IEC](docs/img/simbolos-iec.png)
+
 ## Compilar
 
 ```bash

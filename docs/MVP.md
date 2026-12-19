@@ -36,9 +36,9 @@ ocs-electrical/
 
 | # | Hito | Entregable verificable |
 |---|---|---|
-| M0 | Infraestructura | Plugin compila contra v2026.51, el host lo carga y responde `EL_ABOUT` |
-| M1 | Núcleo del motor | Designaciones, proyecto, numeración, referencias cruzadas (con tests) |
-| M2 | Símbolos + inserción | Comando `EL_INSERT`: inserta símbolo, pide designación, guarda XDATA |
+| M0 ✅ | Infraestructura | Plugin compila contra v2026.51, el host lo carga y responde `EL_ABOUT` |
+| M1 ✅ | Núcleo del motor | Designaciones, proyecto, numeración, referencias cruzadas (con tests) |
+| M2 ✅ | Símbolos + inserción | Comandos `EL_INS_*`: insertan símbolo, piden designación, guardan XDATA |
 | M3 | Escalera + cables | `EL_LADDER` (rieles y líneas numeradas), `EL_WIRE`, numeración automática |
 | M4 | Referencias cruzadas | Actualización automática de tablas bajo bobinas y en contactos |
 | M5 | Fuerza | Símbolos trifilares y unifilares, contactos principales ligados a su bobina |
