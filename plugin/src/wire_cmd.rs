@@ -55,7 +55,7 @@ impl WireCmd {
         if pts.len() < 2 {
             return CommandStep::NeedPoint;
         }
-        // Mismo potencial que un cable ya conectado a alguno de sus extremos → mismo número.
+        // Riel → su nombre (L+, M). Mismo potencial que un cable ya conectado → mismo número.
         let num = match self.potentials.lookup(&start, &end) {
             Some(n) => n.to_string(),
             None => {
@@ -174,18 +174,18 @@ mod tests {
         assert!(matches!(c.on_point([41.0, 201.0, 0.0]), CommandStep::NeedPoint));
         let (pts, pairs, label) = wire_of(c.on_point([50.5, 104.5, 0.0]));
         assert_eq!(pts, vec![[41.0, 200.0], [50.0, 200.0], [50.0, 105.0]]);
-        assert_eq!(pairs, vec!["V=1", "WIRE=103", "A=RAIL:L+", "B=-K1:A1"]);
-        assert_eq!(label, "103");
+        assert_eq!(pairs, vec!["V=1", "WIRE=L+", "A=RAIL:L+", "B=-K1:A1"]);
+        assert_eq!(label, "L+");
         // Otro cable al mismo borne: mismo potencial, mismo número.
         c.on_point([70.0, 150.0, 0.0]);
         c.on_point([70.0, 120.0, 0.0]);
         let (_, pairs, _) = wire_of(c.on_point([50.0, 105.0, 0.0]));
-        assert_eq!(pairs[1], "WIRE=103");
-        // Un cable nuevo sin conexión común en la misma columna lleva sufijo.
+        assert_eq!(pairs[1], "WIRE=L+");
+        // Un cable sin conexión común toma el número de su columna.
         c.on_point([45.0, 150.0, 0.0]);
         c.on_point([45.0, 120.0, 0.0]);
         let (_, pairs, _) = wire_of(c.on_enter());
-        assert_eq!(pairs[1], "WIRE=103A");
+        assert_eq!(pairs[1], "WIRE=103");
     }
 
     #[test]

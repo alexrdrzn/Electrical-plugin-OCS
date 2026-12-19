@@ -9,6 +9,7 @@ mod ladder_cmd;
 mod scan;
 mod wire_cmd;
 mod xdata;
+mod xref;
 
 use elec_engine::symbols::{self, Symbol};
 use elec_engine::{next_free, Designation, DeviceKind};
@@ -77,6 +78,7 @@ impl CadModule for ElecModule {
                     tools: vec![
                         RibbonItem::LargeTool(tool("EL_LADDER", "Escalera", IconKind::Glyph("☰"))),
                         RibbonItem::LargeTool(tool("EL_WIRE", "Cable", IconKind::Glyph("⌐"))),
+                        RibbonItem::LargeTool(tool("EL_XREF", "Referencias", IconKind::Glyph("⇄"))),
                     ],
                 },
                 RibbonGroup { title: "Símbolos IEC", tools: symbols },
@@ -163,6 +165,12 @@ impl BuiltinPlugin for ElecPlugin {
             }
             "EL_WIRE" => {
                 self.start_wire(host);
+                return true;
+            }
+            "EL_XREF" => {
+                blocks::ensure_layer(host, xref::LAYER, 4);
+                let s = scan::scan(host);
+                xref::update(host, s);
                 return true;
             }
             _ => {}

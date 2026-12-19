@@ -5,7 +5,7 @@ use elec_engine::ladder::Ladder;
 use elec_engine::symbols;
 use elec_engine::wiring::{Endpoint, PlacedTerminal, Potentials};
 use elec_engine::Designation;
-use ocs_plugin_api::host::{EntityType, ExtendedDataRecord, HostApi};
+use ocs_plugin_api::host::{EntityType, ExtendedDataRecord, Handle, HostApi};
 
 #[derive(Debug, Clone)]
 pub struct PlacedDevice {
@@ -23,6 +23,8 @@ pub struct Scan {
     pub wire_numbers: Vec<String>,
     /// Extremos de los cables existentes, para la numeración por potencial.
     pub potentials: Potentials,
+    /// Textos de referencias cruzadas generados (se regeneran con `EL_XREF`).
+    pub xref_texts: Vec<Handle>,
 }
 
 impl Scan {
@@ -47,13 +49,20 @@ impl Scan {
         self.devices.iter().filter(|d| &d.tag == tag && d.ordinal > 0).map(|d| d.ordinal).collect()
     }
 
+    /// Posición hoja.columna de un punto según las escaleras del dibujo.
+    pub fn sheet_ref_at(&self, p: [f64; 2]) -> Option<elec_engine::SheetRef> {
+        self.ladders.iter().find_map(|l| l.sheet_ref_at(p))
+    }
+
     pub fn next_sheet(&self) -> u32 {
         self.ladders.iter().map(|l| l.sheet).max().unwrap_or(0) + 1
     }
 
-    fn add(&mut self, rec: &ExtendedDataRecord, entity: &EntityType) {
+    fn add(&mut self, rec: &ExtendedDataRecord, entity: &EntityType, handle: Handle) {
         let p = xdata::pairs(rec);
-        if let Some(l) = Ladder::from_pairs(p.iter().copied()) {
+        if xdata::get(rec, "XREF").is_some() {
+            self.xref_texts.push(handle);
+        } else if let Some(l) = Ladder::from_pairs(p.iter().copied()) {
             self.ladders.push(l);
         } else if let Some(n) = xdata::get(rec, "WIRE") {
             let a = Endpoint::decode(xdata::get(rec, "A").unwrap_or(""));
@@ -92,8 +101,10 @@ pub fn scan(host: &mut dyn HostApi) -> Scan {
         let q = format!(r#"{{"xdata_app":"{}","offset":{offset},"limit":2000}}"#, xdata::APP);
         let Ok(page) = host.query_entities(&q) else { break };
         for e in &page.entities {
-            if let Some(rec) = common(e).and_then(|c| c.extended_data.get_record(xdata::APP)) {
-                out.add(rec, e);
+            if let Some(c) = common(e) {
+                if let Some(rec) = c.extended_data.get_record(xdata::APP) {
+                    out.add(rec, e, c.handle);
+                }
             }
         }
         match page.next_offset {

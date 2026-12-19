@@ -6,6 +6,7 @@
 //!   - escalera (riel sup.):  `LADDER=1`, `SHEET`, `X0`, `Y0`, `N`, `DX`, `H`, `TOP`, `BOT`
 //!   - cable (LwPolyline):    `WIRE=<número>`, `A=<extremo>`, `B=<extremo>`
 //!   - número de cable (Text): `WIRENUM=<número>`
+//!   - referencia cruzada (Text): `XREF=<designación>` (generado, se regenera)
 //!
 //!   Todos empiezan con `V=1`.
 

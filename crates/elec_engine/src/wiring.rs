@@ -50,13 +50,21 @@ pub struct Potentials {
 }
 
 impl Potentials {
-    /// Número existente para un cable con estos extremos (el del inicio tiene prioridad).
-    pub fn lookup(&self, a: &Endpoint, b: &Endpoint) -> Option<&str> {
-        [a, b]
-            .into_iter()
-            .filter(|e| e.is_connected())
-            .find_map(|e| self.by_endpoint.get(&e.encode()))
-            .map(String::as_str)
+    /// Número que corresponde a un cable con estos extremos, si ya está definido:
+    /// el nombre del riel si toca uno (`L+`, `M`); si no, el de un cable que ya
+    /// comparte borne (el del inicio tiene prioridad).
+    pub fn lookup<'a>(&'a self, a: &'a Endpoint, b: &'a Endpoint) -> Option<&'a str> {
+        let rail = [a, b].into_iter().find_map(|e| match e {
+            Endpoint::Rail { label } => Some(label.as_str()),
+            _ => None,
+        });
+        rail.or_else(|| {
+            [a, b]
+                .into_iter()
+                .filter(|e| e.is_connected())
+                .find_map(|e| self.by_endpoint.get(&e.encode()))
+                .map(String::as_str)
+        })
     }
 
     pub fn record(&mut self, a: &Endpoint, b: &Endpoint, number: &str) {
@@ -195,6 +203,19 @@ mod tests {
         assert_eq!(p.lookup(&Endpoint::Free, &Endpoint::Free), None);
         p.record(&aux, &k1a1, "101B");
         assert_eq!(p.lookup(&aux, &Endpoint::Free), Some("101B"));
+    }
+
+    #[test]
+    fn rails_name_their_potential() {
+        let mut p = Potentials::default();
+        let rail = Endpoint::decode("RAIL:L+");
+        let s1 = Endpoint::decode("-S1:11");
+        assert_eq!(p.lookup(&s1, &rail), Some("L+"));
+        p.record(&rail, &s1, "L+");
+        assert_eq!(p.lookup(&s1, &Endpoint::Free), Some("L+"));
+        // El riel manda aunque el borne ya tuviera otro número.
+        p.record(&Endpoint::decode("-K1:A2"), &Endpoint::Free, "101C");
+        assert_eq!(p.lookup(&Endpoint::decode("-K1:A2"), &Endpoint::decode("RAIL:M")), Some("M"));
     }
 
     #[test]

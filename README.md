@@ -13,7 +13,8 @@ profesionales: control, fuerza, PLC y tableros. Licencia GPL-3.0-or-later.
 |---|---|
 | `EL_ABOUT` | Verifica la carga del plugin |
 | `EL_LADDER` | Escalera IEC: pide hoja, columnas y esquina; dibuja rieles `L+`/`M` y la banda de columnas |
-| `EL_WIRE` | Cable ortogonal: se engancha a bornes y rieles, se cierra solo al llegar a uno y se numera por potencial (`hoja`+`columna`, p. ej. `101`, `101A`); fuera de una escalera, `W1`, `W2`… |
+| `EL_WIRE` | Cable ortogonal: se engancha a bornes y rieles, se cierra solo al llegar a uno y se numera por potencial: los cables a un riel llevan su nombre (`L+`, `M`); el resto `hoja`+`columna` (`101`, `101A`…); fuera de una escalera, `W1`, `W2`… |
+| `EL_XREF` | Regenera las referencias cruzadas: tabla de contactos bajo cada bobina (`13-14 /1.2`, polos de potencia, NA, NC) y posición de la bobina bajo cada contacto (`/1.1`); avisa de contactos sin bobina y bobinas duplicadas. Repetible: borra y recrea sus textos (capa `EL_REFERENCIAS`) en un solo deshacer |
 | `EL_INS_BOBINA` | Bobina de contactor/relé (`-K`) |
 | `EL_INS_CONTACTO_NA` / `EL_INS_CONTACTO_NC` | Contacto auxiliar; hereda la designación de la última bobina y toma el siguiente número de orden (13-14, 23-24…; NC 11-12, 21-22…) |
 | `EL_INS_CONTACTOS_POTENCIA` | Contactos principales 3 polos; hereda la designación de la bobina |
@@ -27,7 +28,7 @@ atributo `TAG` y XDATA `OCS_ELEC` (`V=1`, `SYM=…`, `TAG=…`), que sobrevive a
 
 ![Símbolos IEC](docs/img/simbolos-iec.png)
 
-Ejemplo (arranque/paro con autorretención y lámpara de marcha), hecho solo con los comandos del plugin:
+Ejemplo (arranque/paro con autorretención y lámpara en la hoja 1; fuerza del motor en la hoja 2, con referencias cruzadas), hecho solo con los comandos del plugin:
 
 ![Escalera](docs/img/escalera-arranque-paro.png)
 

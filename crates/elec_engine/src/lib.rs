@@ -11,6 +11,7 @@ pub mod project;
 pub mod symbols;
 pub mod wire;
 pub mod wiring;
+pub mod xref;
 
 pub use designation::{next_free, Designation};
 pub use project::{Device, DeviceKind, Project, Sheet, SheetRef};

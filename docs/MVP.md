@@ -40,7 +40,7 @@ ocs-electrical/
 | M1 ✅ | Núcleo del motor | Designaciones, proyecto, numeración, referencias cruzadas (con tests) |
 | M2 ✅ | Símbolos + inserción | Comandos `EL_INS_*`: insertan símbolo, piden designación, guardan XDATA |
 | M3 ✅ | Escalera + cables | `EL_LADDER` (rieles y columnas numeradas), `EL_WIRE` con enganche a bornes/rieles y numeración por potencial |
-| M4 | Referencias cruzadas | Actualización automática de tablas bajo bobinas y en contactos |
+| M4 ✅ | Referencias cruzadas | `EL_XREF`: tablas bajo bobinas y referencia en contactos, avisos de huérfanos/duplicados |
 | M5 | Fuerza | Símbolos trifilares y unifilares, contactos principales ligados a su bobina |
 | M6 | PLC | `EL_PLCIO`: genera módulos de E/S desde CSV |
 | M7 | Reportes | BOM, cables, bornes, E/S, verificación |
@@ -49,6 +49,8 @@ ocs-electrical/
 ## Decisiones tomadas
 
 - **Norma inicial: IEC** (símbolos IEC 60617, designaciones IEC 81346). El motor no impide agregar NFPA/JIC después.
+
+- **Cables a rieles: llevan el nombre del riel** (`L+`, `M`), no un número.
 
 ## Decisiones abiertas
 
