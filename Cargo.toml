@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/elec_engine", "plugin"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/alexrdrzn/Electrical-plugin-OCS"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Contrato de plugins de Open CAD Studio, fijado al release v2026.51 (API 66).
+ocs_plugin_api = { git = "https://github.com/HakanSeven12/OpenCADStudio", tag = "v2026.51", features = ["host"] }
+
+[profile.release]
+lto = "thin"

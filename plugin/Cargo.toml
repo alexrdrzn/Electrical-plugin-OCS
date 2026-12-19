@@ -1,0 +1,13 @@
+[package]
+name = "ocs_electrical_plugin"
+description = "Plugin de Open CAD Studio para planos eléctricos (control, fuerza, PLC, tableros)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+elec_engine = { path = "../crates/elec_engine" }
+ocs_plugin_api.workspace = true

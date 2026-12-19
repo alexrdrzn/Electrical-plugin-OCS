@@ -1,0 +1,55 @@
+# OCS Electrical — Definición del MVP
+
+Plugin de Open CAD Studio para planos eléctricos profesionales.
+**Host fijado:** Open CAD Studio `v2026.51` (API de plugins 66).
+
+## Alcance general
+
+| Área | Qué cubre el MVP | Fuera del MVP (después) |
+|---|---|---|
+| **Proyecto** | Proyecto de varias hojas (1 DWG por hoja), archivo `.elecproj` (JSON), carátula, índice de hojas | Revisiones/control de cambios, plantillas corporativas |
+| **Designaciones** | IEC 81346 `=FUNCIÓN+UBICACIÓN-PRODUCTO`; modo simple estilo NFPA (`CR1`, `M1`) | Validación completa de clases IEC 81346‑2 |
+| **Control** | Escalera (ladder) con rieles y líneas numeradas, bobinas, contactos NA/NC, botones, selectores, lámparas, temporizadores | Diagramas de bloques, lógica en rejilla libre |
+| **Fuerza** | Unifilar y trifilar: interruptores, guardamotores, contactores, relés térmicos, variadores, motores, transformadores, fuentes | Cálculo de calibres y caída de tensión |
+| **PLC** | Módulos de E/S generados desde una tabla (CSV/Excel): dirección, descripción, dispositivo de campo | Importar/exportar a TIA Portal / Studio 5000 |
+| **Tableros** | Layout 2D del gabinete: footprints de equipos, riel DIN, canaleta, lista de bornes por regleta | 3D del gabinete, ruteo de cables |
+| **Cables** | Dibujo de cables con conexión a terminales del símbolo, numeración automática (secuencial o por línea `312`, `312A`) | Cables multiconductor con colores/calibres |
+| **Referencias cruzadas** | Bobina ↔ contactos (hoja.línea) con tabla de contactos bajo la bobina; flechas de continuación entre hojas | Referencias gráficas tipo "espejo" de EPLAN |
+| **Reportes** | BOM, lista de cables, plano de bornes, lista de E/S, verificación (contactos huérfanos, números duplicados); salida CSV + tabla en DWG | Reportes en PDF con plantilla, ERP |
+| **Catálogo** | Catálogo local de partes (fabricante, número de parte, descripción) asignable a dispositivos | Descarga de datos de fabricantes |
+| **Símbolos** | Librería base IEC 60617 (bloques DWG con atributos y puntos de conexión) | Librería NFPA/JIC, editor de símbolos con asistente |
+
+## Arquitectura
+
+```
+ocs-electrical/
+├── crates/elec_engine/   Motor: solo std + serde. Proyecto, designaciones,
+│                         cables, referencias cruzadas, reportes. Testeable sin CAD.
+└── plugin/               cdylib para OCS: ribbon, comandos, interacción,
+                          sincroniza motor ↔ entidades DWG vía XDATA "OCS_ELEC".
+```
+
+- **Fuente de verdad:** el archivo de proyecto + XDATA en cada DWG (redundante a propósito: el DWG sigue siendo legible sin el plugin).
+- **Formato abierto:** JSON para el proyecto; DWG estándar para las hojas.
+
+## Hitos
+
+| # | Hito | Entregable verificable |
+|---|---|---|
+| M0 | Infraestructura | Plugin compila contra v2026.51, el host lo carga y responde `EL_ABOUT` |
+| M1 | Núcleo del motor | Designaciones, proyecto, numeración, referencias cruzadas (con tests) |
+| M2 | Símbolos + inserción | Comando `EL_INSERT`: inserta símbolo, pide designación, guarda XDATA |
+| M3 | Escalera + cables | `EL_LADDER` (rieles y líneas numeradas), `EL_WIRE`, numeración automática |
+| M4 | Referencias cruzadas | Actualización automática de tablas bajo bobinas y en contactos |
+| M5 | Fuerza | Símbolos trifilares y unifilares, contactos principales ligados a su bobina |
+| M6 | PLC | `EL_PLCIO`: genera módulos de E/S desde CSV |
+| M7 | Reportes | BOM, cables, bornes, E/S, verificación |
+| M8 | Tableros | Layout de gabinete con footprints y regletas desde el proyecto |
+
+## Decisiones tomadas
+
+- **Norma inicial: IEC** (símbolos IEC 60617, designaciones IEC 81346). El motor no impide agregar NFPA/JIC después.
+
+## Decisiones abiertas
+
+- Tamaño de hoja y cuadro de referencia (columnas/filas) por defecto.

@@ -1,0 +1,12 @@
+[package]
+name = "elec_engine"
+description = "Motor de dominio eléctrico (proyecto, designaciones, cables, referencias cruzadas). Sin dependencias del CAD."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

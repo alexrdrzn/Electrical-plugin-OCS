@@ -1,0 +1,12 @@
+[plugin]
+id = "ocs.electrical"
+name = "Eléctrico"
+version = "0.1.0"
+description = "Planos eléctricos: control, fuerza, PLC y tableros"
+license = "GPL-3.0-or-later"
+
+[opencad]
+api_version = 66
+ribbon_order = 60
+command_prefixes = ["EL_"]
+xdata_apps = ["OCS_ELEC"]
