@@ -11,6 +11,7 @@
 //!   - referencia cruzada (Text): `XREF=<designación>` (generado, se regenera)
 //!   - texto de E/S PLC (Text): `PLCTXT=<módulo>` (descripción de canal, título)
 //!   - tabla de reporte (Text/Line): `REPORT=<archivo>` (generado, se regenera)
+//!   - layout de tablero: `PANEL=0`; el marco del gabinete `PANEL=1`, `W`, `H`, `RAIL`, `DUCT` (mm)
 //!
 //!   Todos empiezan con `V=1`.
 

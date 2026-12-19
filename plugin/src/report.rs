@@ -119,7 +119,7 @@ fn write_csv(host: &dyn HostApi, tables: &[Table]) -> Result<Option<std::path::P
 
 pub fn update(host: &mut dyn HostApi, scan: Scan) {
     let (items, wires) = items(&scan);
-    let tables = report::all(&items, &wires);
+    let tables = report::all(&items, &wires, scan.panel.as_ref());
 
     let mut ents = Vec::new();
     let mut at = origin(&scan);
@@ -137,9 +137,10 @@ pub fn update(host: &mut dyn HostApi, scan: Scan) {
     let check = tables.last().expect("verificación");
     let issues = if check.rows[0][0] == "OK" { 0 } else { check.rows.len() };
     let mut msg = format!(
-        "Reportes: {} aparatos, {} cables, {} E/S, {} observaciones",
+        "Reportes: {} renglones de materiales, {} cables, {} bornes, {} E/S, {} observaciones",
         count("materiales"),
         count("cables"),
+        count("bornes"),
         count("es_plc"),
         issues
     );

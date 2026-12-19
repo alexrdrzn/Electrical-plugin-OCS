@@ -256,6 +256,20 @@ pub fn iec_library() -> Vec<Symbol> {
 
     v.extend(power_symbols());
     v.extend(plc_symbols());
+
+    // Borne de regleta: ambos lados llevan el número del borne (`-X1:5`), así
+    // los cables a uno y otro lado quedan en el mismo potencial.
+    v.push(Symbol {
+        id: "IEC_BORNE",
+        name: "Borne de regleta",
+        block: "OCS_IEC_BORNE",
+        kind: DeviceKind::Other,
+        class: "X",
+        inherits_tag: false,
+        prims: vec![l([0.0, 5.0], [0.0, 0.8]), Prim::Circle { c: [0.0, 0.0], r: 0.8 }, l([0.0, -0.8], [0.0, -5.0])],
+        terminals: two_pole("1", "2"),
+        attrs: tag_left(-8.0),
+    });
     v
 }
 
@@ -423,6 +437,11 @@ fn plc_symbols() -> Vec<Symbol> {
 }
 
 impl Symbol {
+    /// Borne de regleta (clase `X`): su "orden" es el número de borne.
+    pub fn is_terminal_block(&self) -> bool {
+        self.class == "X"
+    }
+
     /// `true` para contactos auxiliares numerados por orden (13-14, 23-24…).
     /// Los de bornes fijos (95-96 del térmico) no se numeran por orden.
     pub fn is_ordinal_contact(&self) -> bool {
@@ -444,6 +463,9 @@ impl Symbol {
     /// Nombres de terminal reales. En contactos auxiliares el primer dígito es el
     /// número de orden (IEC 60947): NA `n3`/`n4`, NC `n1`/`n2`.
     pub fn terminal_names(&self, ordinal: u32) -> Vec<String> {
+        if self.is_terminal_block() && ordinal > 0 {
+            return vec![ordinal.to_string(); self.terminals.len()];
+        }
         self.terminals
             .iter()
             .map(|t| {
@@ -468,6 +490,12 @@ impl Symbol {
 pub fn next_ordinal(used: impl IntoIterator<Item = u32>) -> u32 {
     let used: std::collections::BTreeSet<u32> = used.into_iter().collect();
     (1..=9).find(|n| !used.contains(n)).unwrap_or(1)
+}
+
+/// Primer número libre (desde 1), p. ej. el siguiente borne de una regleta.
+pub fn next_number(used: impl IntoIterator<Item = u32>) -> u32 {
+    let used: std::collections::BTreeSet<u32> = used.into_iter().collect();
+    (1..).find(|n| !used.contains(n)).unwrap()
 }
 
 /// Busca un símbolo por id (sin distinguir mayúsculas).
@@ -508,7 +536,7 @@ mod tests {
     #[test]
     fn library_is_consistent() {
         let lib = iec_library();
-        assert_eq!(lib.len(), 16);
+        assert_eq!(lib.len(), 17);
         let mut ids = std::collections::HashSet::new();
         for s in &lib {
             assert!(ids.insert(s.id), "id duplicado {}", s.id);
@@ -553,6 +581,9 @@ mod tests {
         assert!(!t.is_ordinal_contact());
         assert_eq!(t.terminal_names(2), vec!["95", "96"]);
         assert!(t.inherits_tag);
+        let x = find("IEC_BORNE").unwrap();
+        assert_eq!(x.terminal_names(12), vec!["12", "12"]);
+        assert_eq!(next_number([1, 2, 4]), 3);
     }
 
     #[test]

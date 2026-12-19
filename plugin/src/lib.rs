@@ -6,6 +6,7 @@
 mod blocks;
 mod insert;
 mod ladder_cmd;
+mod panel_cmd;
 mod plc_cmd;
 mod report;
 mod scan;
@@ -48,6 +49,7 @@ fn glyph(sym: &Symbol) -> &'static str {
         "Q" => "⊠",
         "F" => "⌇",
         "A" => "▤",
+        "X" => "⦶",
         _ => "◆",
     }
 }
@@ -90,6 +92,10 @@ impl CadModule for ElecModule {
                 },
                 RibbonGroup { title: "Símbolos IEC", tools: symbols },
                 RibbonGroup {
+                    title: "Tablero",
+                    tools: vec![RibbonItem::LargeTool(tool("EL_PANEL", "Layout de tablero", IconKind::Glyph("▥")))],
+                },
+                RibbonGroup {
                     title: "PLC",
                     tools: vec![RibbonItem::LargeTool(tool("EL_PLCIO", "E/S desde CSV", IconKind::Glyph("▤")))],
                 },
@@ -108,6 +114,11 @@ impl CadModule for ElecModule {
 
 /// Designación sugerida: los contactos heredan la última bobina; el resto, el siguiente número libre.
 fn suggest(sym: &Symbol, devices: &[(String, Designation)]) -> Designation {
+    // Bornes: la última regleta usada (o -X1).
+    if sym.is_terminal_block() {
+        let last = devices.iter().rev().find(|(_, d)| d.class_letters() == sym.class);
+        return last.map_or_else(|| next_free(sym.class, None, None, []), |(_, d)| d.clone());
+    }
     if sym.inherits_tag {
         let last_coil = devices.iter().rev().find(|(s, d)| {
             symbols::find(s).is_some_and(|x| x.kind == DeviceKind::Coil) && d.class_letters() == sym.class
@@ -131,8 +142,12 @@ impl ElecPlugin {
         let devices: Vec<_> = scanned.devices.iter().map(|d| (d.symbol.clone(), d.tag.clone())).collect();
         let tag = suggest(&sym, &devices).to_string();
         // El orden se resuelve con la designación final (el usuario puede cambiarla).
+        let terminal_block = sym.is_terminal_block();
         let ordinal = Box::new(move |tag: &str| {
-            Designation::parse(tag).map_or(1, |d| symbols::next_ordinal(scanned.ordinals_of(&d)))
+            Designation::parse(tag).map_or(1, |d| {
+                let used = scanned.ordinals_of(&d);
+                if terminal_block { symbols::next_number(used) } else { symbols::next_ordinal(used) }
+            })
         });
         host.start_interactive(Box::new(insert::InsertSymbol::new(sym, tag, ordinal)));
     }
@@ -210,6 +225,12 @@ impl BuiltinPlugin for ElecPlugin {
                 blocks::ensure_layer(host, report::LAYER, 3);
                 let s = scan::scan(host);
                 report::update(host, s);
+                return true;
+            }
+            "EL_PANEL" => {
+                blocks::ensure_layer(host, panel_cmd::LAYER, 30);
+                let s = scan::scan(host);
+                panel_cmd::update(host, s);
                 return true;
             }
             "EL_PLCIO" => {

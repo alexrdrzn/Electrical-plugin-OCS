@@ -7,6 +7,7 @@
 
 pub mod designation;
 pub mod ladder;
+pub mod panel;
 pub mod plc;
 pub mod power;
 pub mod project;

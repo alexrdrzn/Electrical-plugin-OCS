@@ -21,18 +21,28 @@ pub struct InsertSymbol {
     sym: Symbol,
     tag: String,
     ordinal: OrdinalFn,
+    /// Número de borne fijado a mano (`X1:5`).
+    number: Option<u32>,
     stage: Stage,
     error: Option<String>,
 }
 
 impl InsertSymbol {
     pub fn new(sym: Symbol, suggested: String, ordinal: OrdinalFn) -> Self {
-        Self { sym, tag: suggested, ordinal, stage: Stage::Tag, error: None }
+        Self { sym, tag: suggested, ordinal, number: None, stage: Stage::Tag, error: None }
     }
 
-    /// Aplica el texto tecleado como designación. Acepta `K5` sin el guion.
+    /// Aplica el texto tecleado como designación. Acepta `K5` sin el guion y,
+    /// en bornes, `X1:5` para fijar el número.
     pub fn set_tag(&mut self, text: &str) -> Result<(), String> {
-        let t = text.trim();
+        let mut t = text.trim();
+        self.number = None;
+        if self.sym.is_terminal_block() {
+            if let Some((tag, n)) = t.rsplit_once(':') {
+                self.number = Some(n.trim().parse().ok().filter(|n| *n > 0).ok_or_else(|| format!("Número de borne inválido «{n}»"))?);
+                t = tag;
+            }
+        }
         let t = if t.starts_with(['-', '=', '+']) { t.to_string() } else { format!("-{t}") };
         let d = Designation::parse(&t).map_err(|e| format!("Designación inválida «{text}»: {e:?}"))?;
         self.tag = d.to_string();
@@ -44,6 +54,9 @@ impl InteractiveCommand for InsertSymbol {
     fn prompt(&self) -> String {
         let err = self.error.as_deref().map(|e| format!("{e}. ")).unwrap_or_default();
         match self.stage {
+            Stage::Tag if self.sym.is_terminal_block() => {
+                format!("{err}{} — regleta[:número] <{}:{}>:", self.sym.name, self.tag, (self.ordinal)(&self.tag))
+            }
             Stage::Tag => format!("{err}{} — designación <{}>:", self.sym.name, self.tag),
             Stage::Point => format!("Punto de inserción de {}:", self.tag),
         }
@@ -88,7 +101,11 @@ impl InteractiveCommand for InsertSymbol {
             // Clic sin teclear designación: se usa la sugerida.
             self.stage = Stage::Point;
         }
-        let ordinal = if self.sym.is_ordinal_contact() { (self.ordinal)(&self.tag) } else { 0 };
+        let ordinal = match self.number {
+            Some(n) => n,
+            None if self.sym.is_ordinal_contact() || self.sym.is_terminal_block() => (self.ordinal)(&self.tag),
+            None => 0,
+        };
         CommandStep::CommitAndEnd(EntityType::Insert(blocks::make_insert(&self.sym, pt, &self.tag, ordinal)))
     }
 

@@ -44,7 +44,9 @@ ocs-electrical/
 | M5 ✅ | Fuerza | `EL_LADDER3F` (L1/L2/L3/PE), interruptor, guardamotor y relé térmico trifilares, numeración por fase (`201L1`) a través de los polos, contacto 95-96 referenciado. Unifilar pendiente |
 | M6 ✅ | PLC | `EL_PLCIO`: hojas de E/S desde CSV (DI/DO/AI/AO), dispositivos de campo y cables generados. Excel y lazos analógicos de 2 hilos pendientes |
 | M7 ✅ | Reportes | `EL_REPORT`: materiales, cables, E/S y verificación, en tablas DWG y CSV. Plano de bornes pasa a M8 (requiere regletas); fabricante/referencia quedan vacíos hasta el catálogo |
-| M8 | Tableros | Layout de gabinete con footprints y regletas desde el proyecto |
+| M8 ✅ | Tableros | Bornes y regletas (`EL_INS_BORNE`), plano de bornes, `EL_PANEL`: gabinete estándar, riel DIN, canaletas, huellas y puerta |
+
+**V1 completa (M0–M8).**
 
 ## Decisiones tomadas
 
@@ -57,6 +59,9 @@ ocs-electrical/
 
 - Módulos PLC y hojas de E/S: diseño de los módulos y de la distribución de entradas/salidas.
 - `EL_PLCIO`: no duplicar un aparato que ya existe en el esquema (hoy la verificación lo marca como designación repetida).
+- `EL_WIRE`: renumerar el potencial cuando un cable posterior lo une a un riel (hoy la verificación avisa «potencial con varios números»).
+- Tablero: medidas de huella desde el catálogo (hoy son genéricas por tipo de símbolo).
+- Unifilar de fuerza; Excel directo en `EL_PLCIO`; número de cable sin encimarse con los bornes en tramos cortos.
 
 ## Decisiones abiertas
 

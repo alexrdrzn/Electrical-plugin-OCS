@@ -16,9 +16,11 @@ profesionales: control, fuerza, PLC y tableros. Licencia GPL-3.0-or-later.
 | `EL_LADDER3F` | Escalera de fuerza: rieles `L1`,`L2`,`L3` arriba y `PE` abajo (editables, p. ej. `L1,L2,L3,N,PE`) |
 | `EL_WIRE` | Cable ortogonal: se engancha a bornes y rieles, se cierra solo al llegar a uno y se numera por potencial: los cables a un riel llevan su nombre (`L+`, `M`); el resto `hoja`+`columna` (`101`, `101A`…); fuera de una escalera, `W1`, `W2`…. En fuerza, el cable que sale de un polo toma la fase de su entrada: `201L1`, `201L2`, `201L3`, con la misma base para los tres polos. Punto de unión al tocar un riel |
 | `EL_XREF` | Regenera las referencias cruzadas: tabla de contactos bajo cada bobina (`13-14 /1.2`, polos de potencia, NA, NC) y posición de la bobina bajo cada contacto (`/1.1`); avisa de contactos sin bobina y bobinas duplicadas. Repetible: borra y recrea sus textos (capa `EL_REFERENCIAS`) en un solo deshacer |
-| `EL_REPORT` | Reportes: lista de materiales (por designación), lista de cables (desde/hasta), lista de E/S de PLC y verificación (designaciones repetidas, contactos sin bobina, cables con extremo libre, bornes sin conectar). Dibuja las tablas a la derecha de la última hoja (capa `EL_REPORTES`, se regeneran en un solo deshacer) y, si el dibujo está guardado, escribe los CSV (`;`, UTF-8 para Excel) en `<dibujo>_reportes/` |
+| `EL_REPORT` | Reportes: lista de materiales (por designación), lista de cables (desde/hasta), plano de bornes, lista de E/S de PLC y verificación (designaciones o bornes repetidos, contactos sin bobina, cables con extremo libre, bornes sin conectar, potencial con varios números, cortocircuito entre rieles). Si hay layout de tablero, agrega gabinete, riel DIN y canaleta a los materiales. Dibuja las tablas a la derecha de la última hoja (capa `EL_REPORTES`, se regeneran en un solo deshacer) y, si el dibujo está guardado, escribe los CSV (`;`, UTF-8 para Excel) en `<dibujo>_reportes/` |
+| `EL_PANEL` | Layout de tablero 1:1 en mm, debajo de las hojas: elige el gabinete estándar más chico donde cabe todo, acomoda los equipos en riel DIN por grupos (protección, maniobra, PLC, bornes) con canaletas 40×60, y pone mando y señalización en la puerta. Se regenera (capa `EL_TABLERO`) |
 | `EL_PLCIO` | Genera las hojas de E/S de PLC desde un CSV (`dirección;descripción;dispositivo`, ver `examples/es-plc.csv`): un módulo por hoja (DI/DO de 8 canales por byte, AI/AO de 4), bornes con su dirección (`-A1:I0.3`), dispositivo de campo según su clase (S → pulsador, K → contacto o bobina, H → lámpara; otros, solo su designación) y cables numerados. Direcciones `%I0.0`, `I0.0`, `%IX0.0`, `%Q…`, `%IW64`, `PIW64`, `%QW…` |
 | `EL_INS_PLC_DI8` / `_DO8` / `_AI4` / `_AO4` | Módulo de E/S suelto (`-A`), bornes 0…n |
+| `EL_INS_BORNE` | Borne de regleta (`-X`): propone la última regleta y el siguiente número libre; `X1:5` fija el número. Los dos lados son `-X1:5`, así los cables a cada lado comparten potencial |
 | `EL_INS_BOBINA` | Bobina de contactor/relé (`-K`) |
 | `EL_INS_CONTACTO_NA` / `EL_INS_CONTACTO_NC` | Contacto auxiliar; hereda la designación de la última bobina y toma el siguiente número de orden (13-14, 23-24…; NC 11-12, 21-22…) |
 | `EL_INS_CONTACTOS_POTENCIA` | Contactos principales 3 polos; hereda la designación de la bobina |
@@ -51,6 +53,10 @@ E/S de PLC (M6) generadas con `EL_PLCIO examples/es-plc.csv`: el contacto `-K1` 
 Reportes (M7) generados con `EL_REPORT` sobre el arranque directo y las E/S anteriores:
 
 ![Reportes](docs/img/reportes.png)
+
+Tablero (M8) generado con `EL_PANEL` para el mismo proyecto:
+
+![Tablero](docs/img/tablero.png)
 
 ## Compilar
 

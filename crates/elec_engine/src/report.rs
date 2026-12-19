@@ -2,6 +2,7 @@
 //!
 //! Cada reporte es una [`Table`] que el plugin escribe como CSV y dibuja en el DWG.
 
+use crate::panel::PanelSummary;
 use crate::plc::Address;
 use crate::symbols::Symbol;
 use crate::wiring::Endpoint;
@@ -88,7 +89,7 @@ fn places(items: &[&Item]) -> String {
 }
 
 /// Lista de materiales: un renglón por designación (el aparato principal da la descripción).
-pub fn bom(items: &[Item]) -> Table {
+pub fn bom(items: &[Item], panel: Option<&PanelSummary>) -> Table {
     let mut by_tag: BTreeMap<Vec<(u64, String)>, Vec<&Item>> = BTreeMap::new();
     for i in items {
         by_tag.entry(natural_key(&i.tag)).or_default().push(i);
@@ -98,7 +99,9 @@ pub fn bom(items: &[Item]) -> Table {
         .enumerate()
         .map(|(n, parts)| {
             let main: Vec<&Item> = parts.iter().copied().filter(|i| !i.symbol.inherits_tag).collect();
+            let strip = parts[0].symbol.is_terminal_block();
             let description = match main.first() {
+                _ if strip => format!("Regleta de bornes ({} bornes)", parts.len()),
                 Some(m) => m.symbol.name.to_string(),
                 None => format!("{} (sin aparato principal)", parts[0].symbol.name),
             };
@@ -106,13 +109,22 @@ pub fn bom(items: &[Item]) -> Table {
                 (n + 1).to_string(),
                 parts[0].tag.clone(),
                 description,
-                main.len().max(1).to_string(),
+                if strip { parts.len() } else { main.len().max(1) }.to_string(),
                 places(parts),
                 String::new(),
                 String::new(),
             ]
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let mut rows = rows;
+    if let Some(p) = panel {
+        let mut extra = |desc: String, qty: String| {
+            rows.push(vec![(rows.len() + 1).to_string(), "—".into(), desc, qty, "Tablero".into(), String::new(), String::new()]);
+        };
+        extra(format!("Gabinete {}×{} mm", p.enclosure.0, p.enclosure.1), "1".into());
+        extra("Riel DIN 35 mm (m)".into(), format!("{:.2}", p.rail_mm / 1000.0));
+        extra("Canaleta ranurada 40×60 (m)".into(), format!("{:.2}", p.duct_mm / 1000.0));
+    }
     Table {
         title: "Lista de materiales".into(),
         file: "materiales",
@@ -155,6 +167,54 @@ pub fn io_list(items: &[Item]) -> Table {
     }
 }
 
+/// Potenciales: grupos de cables unidos por bornes o rieles comunes, con sus
+/// números y los rieles que tocan.
+fn potentials(wires: &[WireItem]) -> Vec<(Vec<String>, Vec<String>)> {
+    let key = |e: &Endpoint| match e {
+        Endpoint::Free => None,
+        e => Some(e.encode()),
+    };
+    // Unión-búsqueda sobre los cables.
+    let mut parent: Vec<usize> = (0..wires.len()).collect();
+    fn root(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    let mut first: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, w) in wires.iter().enumerate() {
+        for k in [key(&w.a), key(&w.b)].into_iter().flatten() {
+            match first.get(&k) {
+                Some(&j) => {
+                    let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                    parent[a] = b;
+                }
+                None => {
+                    first.insert(k, i);
+                }
+            }
+        }
+    }
+    let mut groups: BTreeMap<usize, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    for (i, w) in wires.iter().enumerate() {
+        let g = groups.entry(root(&mut parent, i)).or_default();
+        g.0.insert(w.number.clone());
+        for e in [&w.a, &w.b] {
+            if let Endpoint::Rail { label } = e {
+                g.1.insert(label.clone());
+            }
+        }
+    }
+    let sorted = |s: BTreeSet<String>| {
+        let mut v: Vec<String> = s.into_iter().collect();
+        v.sort_by_key(|x| natural_key(x));
+        v
+    };
+    groups.into_values().map(|(n, r)| (sorted(n), sorted(r))).collect()
+}
+
 /// Verificación del esquema; un renglón `OK` si no hay observaciones.
 pub fn check(items: &[Item], wires: &[WireItem]) -> Table {
     let mut rows: Vec<Vec<String>> = Vec::new();
@@ -170,8 +230,16 @@ pub fn check(items: &[Item], wires: &[WireItem]) -> Table {
     }
     // Una designación, un aparato: dos principales (bobinas incluidas) con la misma es un error.
     let mut seen: BTreeMap<&str, Vec<Option<SheetRef>>> = BTreeMap::new();
+    let mut numbers: BTreeMap<(&str, &str), u32> = BTreeMap::new();
     for i in items.iter().filter(|i| !i.symbol.inherits_tag) {
-        seen.entry(i.tag.as_str()).or_default().push(i.at);
+        if i.symbol.is_terminal_block() {
+            *numbers.entry((i.tag.as_str(), i.terminals[0].as_str())).or_default() += 1;
+        } else {
+            seen.entry(i.tag.as_str()).or_default().push(i.at);
+        }
+    }
+    for ((tag, n), _) in numbers.into_iter().filter(|(_, c)| *c > 1) {
+        add("Borne repetido", format!("{tag}:{n}"), String::new());
     }
     for (tag, at) in seen.into_iter().filter(|(_, v)| v.len() > 1) {
         let at: Vec<String> = at.into_iter().map(ref_label).collect();
@@ -192,14 +260,23 @@ pub fn check(items: &[Item], wires: &[WireItem]) -> Table {
     }
     // Los módulos PLC tienen canales de reserva: no se revisan.
     for i in items.iter().filter(|i| i.symbol.class != "A") {
-        let free: Vec<&str> = i
+        let mut free: Vec<&str> = i
             .terminals
             .iter()
             .filter(|t| !connected.contains(&(i.tag.clone(), t.to_string())))
             .map(String::as_str)
             .collect();
+        free.dedup();
         if !free.is_empty() {
             add("Borne sin conectar", i.tag.clone(), format!("{} {}", free.join(", "), ref_label(i.at)));
+        }
+    }
+
+    for (numbers, rails) in potentials(wires) {
+        if rails.len() > 1 {
+            add("Cortocircuito entre rieles", rails.join(" — "), numbers.join(", "));
+        } else if numbers.len() > 1 {
+            add("Potencial con varios números", numbers.join(", "), String::new());
         }
     }
 
@@ -209,12 +286,41 @@ pub fn check(items: &[Item], wires: &[WireItem]) -> Table {
     Table { title: "Verificación".into(), file: "verificacion", headers: vec!["Tipo", "Elemento", "Detalle"], rows }
 }
 
+/// Plano de bornes: por regleta y número, los cables y a dónde van.
+pub fn terminal_plan(items: &[Item], wires: &[WireItem]) -> Table {
+    let mut strips: Vec<&Item> = items.iter().filter(|i| i.symbol.is_terminal_block()).collect();
+    strips.sort_by_key(|i| (natural_key(&i.tag), natural_key(&i.terminals[0])));
+    let rows = strips
+        .into_iter()
+        .map(|i| {
+            let me = Endpoint::Terminal { tag: i.tag.clone(), terminal: i.terminals[0].clone() };
+            let mut numbers = BTreeSet::new();
+            let mut dest = Vec::new();
+            for w in wires {
+                let other = if w.a == me { &w.b } else if w.b == me { &w.a } else { continue };
+                numbers.insert(w.number.clone());
+                dest.push(endpoint_label(other));
+            }
+            dest.resize(2, String::new());
+            let numbers: Vec<String> = numbers.into_iter().collect();
+            vec![i.tag.clone(), i.terminals[0].clone(), numbers.join(", "), dest[0].clone(), dest[1..].join(", "), ref_label(i.at)]
+        })
+        .collect();
+    Table {
+        title: "Plano de bornes".into(),
+        file: "bornes",
+        headers: vec!["Regleta", "Borne", "Cable", "Destino 1", "Destino 2", "Ubicación"],
+        rows,
+    }
+}
+
 /// Todos los reportes, en el orden en que se dibujan.
-pub fn all(items: &[Item], wires: &[WireItem]) -> Vec<Table> {
-    let mut v = vec![bom(items), wire_list(wires)];
-    let io = io_list(items);
-    if !io.rows.is_empty() {
-        v.push(io);
+pub fn all(items: &[Item], wires: &[WireItem], panel: Option<&PanelSummary>) -> Vec<Table> {
+    let mut v = vec![bom(items, panel), wire_list(wires)];
+    for t in [terminal_plan(items, wires), io_list(items)] {
+        if !t.rows.is_empty() {
+            v.push(t);
+        }
     }
     v.push(check(items, wires));
     v
@@ -241,6 +347,42 @@ mod tests {
     }
 
     #[test]
+    fn terminal_strips() {
+        let items = [
+            item("-X1", "IEC_BORNE", 1, 1, 2),
+            item("-X1", "IEC_BORNE", 1, 2, 1),
+            item("-X1", "IEC_BORNE", 1, 3, 1),
+            item("-K1", "IEC_BOBINA", 1, 1, 0),
+        ];
+        let wires = [
+            WireItem { number: "101".into(), a: t("-K1", "A2"), b: t("-X1", "2"), at: None },
+            WireItem { number: "101".into(), a: t("-X1", "2"), b: Endpoint::Rail { label: "M".into() }, at: None },
+        ];
+        let plan = terminal_plan(&items, &wires);
+        assert_eq!(plan.rows[2], ["-X1", "2", "101", "-K1:A2", "Riel M", "/1.1"]);
+        assert_eq!(plan.rows[0][1], "1");
+        let kinds: Vec<_> = check(&items, &wires).rows.into_iter().map(|r| r[0].clone()).collect();
+        assert!(kinds.contains(&"Borne repetido".to_string()));
+        assert!(!kinds.contains(&"Designación repetida".to_string()));
+        let kinds: Vec<_> = check(&items, &[
+            WireItem { number: "201C".into(), a: t("-K1", "A2"), b: t("-X1", "1"), at: None },
+            WireItem { number: "M".into(), a: t("-X1", "1"), b: Endpoint::Rail { label: "M".into() }, at: None },
+            WireItem { number: "L+".into(), a: Endpoint::Rail { label: "L+".into() }, b: t("-K1", "A1"), at: None },
+            WireItem { number: "M".into(), a: t("-K1", "A1"), b: Endpoint::Rail { label: "M".into() }, at: None },
+        ])
+        .rows
+        .into_iter()
+        .map(|r| format!("{} {}", r[0], r[1]))
+        .collect();
+        assert!(kinds.contains(&"Cortocircuito entre rieles L+ — M".to_string()), "{kinds:?}");
+        let summary = PanelSummary { enclosure: (300.0, 400.0), rail_mm: 1500.0, duct_mm: 2000.0 };
+        let b = bom(&items, Some(&summary));
+        assert_eq!(b.rows[1][2], "Regleta de bornes (3 bornes)");
+        assert_eq!(b.rows[1][3], "3");
+        assert_eq!(b.rows[3][3], "1.50");
+    }
+
+    #[test]
     fn natural_order() {
         let mut v = vec!["K10", "K2", "101A", "102", "101", "L+"];
         v.sort_by_key(|s| natural_key(s));
@@ -256,7 +398,7 @@ mod tests {
             item("-K1", "IEC_CONTACTOS_POTENCIA", 2, 1, 0),
             item("-K5", "IEC_CONTACTO_NC", 1, 4, 1),
         ];
-        let b = bom(&items);
+        let b = bom(&items, None);
         let tags: Vec<_> = b.rows.iter().map(|r| r[1].as_str()).collect();
         assert_eq!(tags, ["-K1", "-K5", "-K10"]);
         assert_eq!(b.rows[0][2], items[1].symbol.name);
@@ -281,7 +423,7 @@ mod tests {
         let io = io_list(&items);
         assert_eq!(io.rows[0][0], "I0.0");
         assert!(io.to_csv().contains("I0.1;\"Marcha; banda\";-S1;-A1;/3.1"));
-        assert_eq!(all(&items, &wires).len(), 4);
+        assert_eq!(all(&items, &wires, None).len(), 4);
         let w = wire_list(&wires);
         assert_eq!(w.rows[2], ["L+", "Riel L+", "-S1:13", "/?"]);
     }

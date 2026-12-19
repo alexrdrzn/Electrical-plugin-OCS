@@ -39,6 +39,9 @@ pub struct Scan {
     pub xref_texts: Vec<Handle>,
     /// Tablas de reportes generadas (se regeneran con `EL_REPORT`).
     pub report_ents: Vec<Handle>,
+    /// Layout de tablero generado (se regenera con `EL_PANEL`) y su resumen.
+    pub panel_ents: Vec<Handle>,
+    pub panel: Option<elec_engine::panel::PanelSummary>,
 }
 
 impl Scan {
@@ -110,6 +113,11 @@ impl Scan {
             self.xref_texts.push(handle);
         } else if xdata::get(rec, "REPORT").is_some() {
             self.report_ents.push(handle);
+        } else if let Some(v) = xdata::get(rec, "PANEL") {
+            if v == "1" {
+                self.panel = crate::panel_cmd::parse_summary(rec);
+            }
+            self.panel_ents.push(handle);
         } else if let Some(l) = Ladder::from_pairs(p.iter().copied()) {
             self.ladders.push(l);
         } else if let Some(n) = xdata::get(rec, "WIRE") {
@@ -145,6 +153,7 @@ fn common(e: &EntityType) -> Option<&ocs_plugin_api::host::codec::entities::Enti
         EntityType::Line(x) => &x.common,
         EntityType::LwPolyline(x) => &x.common,
         EntityType::Text(x) => &x.common,
+        EntityType::Circle(x) => &x.common,
         _ => return None,
     })
 }
