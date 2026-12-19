@@ -10,6 +10,7 @@ pub mod ladder;
 pub mod plc;
 pub mod power;
 pub mod project;
+pub mod report;
 pub mod symbols;
 pub mod wire;
 pub mod wiring;

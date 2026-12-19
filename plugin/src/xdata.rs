@@ -3,12 +3,14 @@
 //! Registro v1: pares `clave=valor` como cadenas, legibles con cualquier
 //! herramienta DXF:
 //!   - dispositivo (Insert):  `SYM=<id>`, `TAG=<designación>`, `POS=<orden>` (contactos),
-//!                            `TERMS=<b1,b2…>` (bornes con nombre propio: módulos PLC)
+//!                            `TERMS=<b1,b2…>` (bornes con nombre propio: módulos PLC),
+//!                            `IO=<dirección|descripción|dispositivo>` (uno por canal usado)
 //!   - escalera (riel sup.):  `LADDER=1`, `SHEET`, `X0`, `Y0`, `N`, `DX`, `H`, `RAILS`
 //!   - cable (LwPolyline):    `WIRE=<número>`, `A=<extremo>`, `B=<extremo>`
 //!   - número de cable (Text): `WIRENUM=<número>`
 //!   - referencia cruzada (Text): `XREF=<designación>` (generado, se regenera)
 //!   - texto de E/S PLC (Text): `PLCTXT=<módulo>` (descripción de canal, título)
+//!   - tabla de reporte (Text/Line): `REPORT=<archivo>` (generado, se regenera)
 //!
 //!   Todos empiezan con `V=1`.
 

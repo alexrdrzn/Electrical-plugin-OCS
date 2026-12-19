@@ -94,7 +94,7 @@ mod tests {
     use elec_engine::Designation;
 
     fn dev(sym: &str, tag: &str, at: [f64; 2], ordinal: u32) -> PlacedDevice {
-        PlacedDevice { symbol: sym.into(), tag: Designation::parse(tag).unwrap(), at, ordinal, terminal_names: None }
+        PlacedDevice { symbol: sym.into(), tag: Designation::parse(tag).unwrap(), at, ordinal, terminal_names: None, io: vec![] }
     }
 
     fn values(ents: &[EntityType]) -> Vec<(String, [f64; 2])> {

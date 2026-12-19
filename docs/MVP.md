@@ -43,7 +43,7 @@ ocs-electrical/
 | M4 ✅ | Referencias cruzadas | `EL_XREF`: tablas bajo bobinas y referencia en contactos, avisos de huérfanos/duplicados |
 | M5 ✅ | Fuerza | `EL_LADDER3F` (L1/L2/L3/PE), interruptor, guardamotor y relé térmico trifilares, numeración por fase (`201L1`) a través de los polos, contacto 95-96 referenciado. Unifilar pendiente |
 | M6 ✅ | PLC | `EL_PLCIO`: hojas de E/S desde CSV (DI/DO/AI/AO), dispositivos de campo y cables generados. Excel y lazos analógicos de 2 hilos pendientes |
-| M7 | Reportes | BOM, cables, bornes, E/S, verificación |
+| M7 ✅ | Reportes | `EL_REPORT`: materiales, cables, E/S y verificación, en tablas DWG y CSV. Plano de bornes pasa a M8 (requiere regletas); fabricante/referencia quedan vacíos hasta el catálogo |
 | M8 | Tableros | Layout de gabinete con footprints y regletas desde el proyecto |
 
 ## Decisiones tomadas
@@ -52,6 +52,11 @@ ocs-electrical/
 
 - **Cables a rieles: llevan el nombre del riel** (`L+`, `M`, `L1`…), no un número.
 - **Fuerza: número de cable = base + fase** (`201L1`); los tres polos de un aparato comparten la base.
+
+## Después de la V1 (retoques acordados)
+
+- Módulos PLC y hojas de E/S: diseño de los módulos y de la distribución de entradas/salidas.
+- `EL_PLCIO`: no duplicar un aparato que ya existe en el esquema (hoy la verificación lo marca como designación repetida).
 
 ## Decisiones abiertas
 

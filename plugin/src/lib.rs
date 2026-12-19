@@ -7,6 +7,7 @@ mod blocks;
 mod insert;
 mod ladder_cmd;
 mod plc_cmd;
+mod report;
 mod scan;
 mod wire_cmd;
 mod xdata;
@@ -84,6 +85,7 @@ impl CadModule for ElecModule {
                         RibbonItem::LargeTool(tool("EL_LADDER3F", "Escalera fuerza", IconKind::Glyph("≡"))),
                         RibbonItem::LargeTool(tool("EL_WIRE", "Cable", IconKind::Glyph("⌐"))),
                         RibbonItem::LargeTool(tool("EL_XREF", "Referencias", IconKind::Glyph("⇄"))),
+                        RibbonItem::LargeTool(tool("EL_REPORT", "Reportes", IconKind::Glyph("▦"))),
                     ],
                 },
                 RibbonGroup { title: "Símbolos IEC", tools: symbols },
@@ -202,6 +204,12 @@ impl BuiltinPlugin for ElecPlugin {
             }
             "EL_WIRE" => {
                 self.start_wire(host);
+                return true;
+            }
+            "EL_REPORT" => {
+                blocks::ensure_layer(host, report::LAYER, 3);
+                let s = scan::scan(host);
+                report::update(host, s);
                 return true;
             }
             "EL_PLCIO" => {

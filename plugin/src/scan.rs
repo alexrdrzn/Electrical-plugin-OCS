@@ -16,6 +16,8 @@ pub struct PlacedDevice {
     pub ordinal: u32,
     /// Nombres de borne propios (`TERMS=`), p. ej. direcciones de un módulo PLC.
     pub terminal_names: Option<Vec<String>>,
+    /// Canales de E/S (`IO=dirección|descripción|dispositivo`) de un módulo PLC.
+    pub io: Vec<String>,
 }
 
 impl PlacedDevice {
@@ -29,12 +31,14 @@ pub struct Scan {
     pub devices: Vec<PlacedDevice>,
     pub ladders: Vec<Ladder>,
     pub wire_numbers: Vec<String>,
-    /// Cables existentes: (número, extremo A, extremo B).
-    pub wires: Vec<(String, Endpoint, Endpoint)>,
+    /// Cables existentes: (número, extremo A, extremo B, primer punto).
+    pub wires: Vec<(String, Endpoint, Endpoint, [f64; 2])>,
     /// Extremos de los cables existentes, para la numeración por potencial.
     pub potentials: Potentials,
     /// Textos de referencias cruzadas generados (se regeneran con `EL_XREF`).
     pub xref_texts: Vec<Handle>,
+    /// Tablas de reportes generadas (se regeneran con `EL_REPORT`).
+    pub report_ents: Vec<Handle>,
 }
 
 impl Scan {
@@ -82,7 +86,7 @@ impl Scan {
     pub fn group_bases(&self) -> std::collections::HashMap<String, String> {
         let poles = self.poles();
         let mut out = std::collections::HashMap::new();
-        for (num, a, b) in &self.wires {
+        for (num, a, b, _) in &self.wires {
             let Some((base, _)) = elec_engine::power::split_phase(num) else { continue };
             if base.is_empty() {
                 continue;
@@ -104,6 +108,8 @@ impl Scan {
         let p = xdata::pairs(rec);
         if xdata::get(rec, "XREF").is_some() {
             self.xref_texts.push(handle);
+        } else if xdata::get(rec, "REPORT").is_some() {
+            self.report_ents.push(handle);
         } else if let Some(l) = Ladder::from_pairs(p.iter().copied()) {
             self.ladders.push(l);
         } else if let Some(n) = xdata::get(rec, "WIRE") {
@@ -111,7 +117,11 @@ impl Scan {
             let b = Endpoint::decode(xdata::get(rec, "B").unwrap_or(""));
             self.potentials.record(&a, &b, n);
             self.wire_numbers.push(n.to_string());
-            self.wires.push((n.to_string(), a, b));
+            let first = match entity {
+                EntityType::LwPolyline(pl) => pl.vertices.first().map(|v| [v.location.x, v.location.y]),
+                _ => None,
+            };
+            self.wires.push((n.to_string(), a, b, first.unwrap_or([f64::NAN; 2])));
         } else if let (EntityType::Insert(ins), Some(sym), Some(tag)) =
             (entity, xdata::get(rec, "SYM"), xdata::get(rec, "TAG"))
         {
@@ -122,6 +132,7 @@ impl Scan {
                     at: [ins.insert_point.x, ins.insert_point.y],
                     ordinal: xdata::get(rec, "POS").and_then(|p| p.parse().ok()).unwrap_or(0),
                     terminal_names: xdata::get(rec, "TERMS").map(|t| t.split(',').map(String::from).collect()),
+                    io: p.iter().filter_map(|v| v.strip_prefix("IO=")).map(String::from).collect(),
                 });
             }
         }

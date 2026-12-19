@@ -107,11 +107,15 @@ pub fn generate(scan: &Scan, modules: &[Module], at: [f64; 2]) -> Vec<EntityType
         let tag = tag.to_string();
         let msym = symbols::find(&format!("IEC_PLC_{}", m.kind.code())).expect("símbolo de módulo");
         let names: Vec<String> = m.addresses().iter().map(ToString::to_string).collect();
-        let rec = xdata::record([
-            format!("SYM={}", msym.id),
-            format!("TAG={tag}"),
-            format!("TERMS={}", names.join(",")),
-        ]);
+        let io = m.channels.iter().flatten().map(|p| {
+            let clean = |s: &str| s.replace('|', "/");
+            format!("IO={}|{}|{}", p.address, clean(&p.description), p.device.as_deref().unwrap_or(""))
+        });
+        let rec = xdata::record(
+            [format!("SYM={}", msym.id), format!("TAG={tag}"), format!("TERMS={}", names.join(","))]
+                .into_iter()
+                .chain(io),
+        );
         place(&msym, mp, &tag, names, rec, &mut ents);
         let title_y = if input { mp[1] - 11.0 } else { mp[1] + 7.0 };
         ents.push(text(&m.title(), [mp[0] + 14.0, title_y], 2.0, false, &tag));
