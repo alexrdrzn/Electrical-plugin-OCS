@@ -29,6 +29,9 @@ pub struct WireCmd {
     points: Vec<[f64; 2]>,
     start: Endpoint,
     done: u32,
+    /// Algún cable unió potenciales con números distintos: al terminar se
+    /// lanza `EL_RENUM` para dejar un solo número por potencial.
+    merged: bool,
 }
 
 impl WireCmd {
@@ -53,6 +56,7 @@ impl WireCmd {
             points: Vec::new(),
             start: Endpoint::Free,
             done: 0,
+            merged: false,
         }
     }
 
@@ -111,6 +115,10 @@ impl WireCmd {
             },
         };
         self.points.clear();
+        let known = [self.potentials.get(&start), self.potentials.get(&end)];
+        if known.into_iter().flatten().any(|k| k != num) {
+            self.merged = true;
+        }
         self.potentials.record(&start, &end, &num);
         self.done += 1;
 
@@ -186,6 +194,8 @@ impl InteractiveCommand for WireCmd {
     fn on_enter(&mut self) -> CommandStep {
         if self.points.len() >= 2 {
             self.finish(Endpoint::Free)
+        } else if self.merged {
+            CommandStep::Dispatch(crate::renum::COMMAND.into())
         } else {
             CommandStep::Done
         }
@@ -254,6 +264,22 @@ mod tests {
         c.on_point([45.0, 120.0, 0.0]);
         let (_, pairs, _) = wire_of(c.on_enter());
         assert_eq!(pairs[1], "WIRE=103");
+    }
+
+    #[test]
+    fn joining_numbered_potential_to_rail_asks_renumbering() {
+        let mut c = cmd(&[]);
+        // Primero un tramo sin riel: toma el número de su columna.
+        c.on_point([50.0, 105.0, 0.0]);
+        c.on_point([50.0, 150.0, 0.0]);
+        let (_, pairs, _) = wire_of(c.on_enter());
+        assert_eq!(pairs[1], "WIRE=103");
+        assert!(matches!(c.on_enter(), CommandStep::Done), "sin unión no se renumera");
+        // Luego el mismo borne al riel: el cable nuevo es L+ y el potencial queda unido.
+        c.on_point([50.0, 105.0, 0.0]);
+        let (_, pairs, _) = wire_of(c.on_point([50.0, 200.0, 0.0]));
+        assert_eq!(pairs[1], "WIRE=L+");
+        assert!(matches!(c.on_enter(), CommandStep::Dispatch(ref s) if s == "EL_RENUM"));
     }
 
     #[test]

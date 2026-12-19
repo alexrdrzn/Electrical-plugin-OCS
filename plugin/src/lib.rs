@@ -8,6 +8,7 @@ mod insert;
 mod ladder_cmd;
 mod panel_cmd;
 mod plc_cmd;
+mod renum;
 mod report;
 mod scan;
 mod wire_cmd;
@@ -86,6 +87,7 @@ impl CadModule for ElecModule {
                         RibbonItem::LargeTool(tool("EL_LADDER", "Escalera control", IconKind::Glyph("☰"))),
                         RibbonItem::LargeTool(tool("EL_LADDER3F", "Escalera fuerza", IconKind::Glyph("≡"))),
                         RibbonItem::LargeTool(tool("EL_WIRE", "Cable", IconKind::Glyph("⌐"))),
+                        RibbonItem::LargeTool(tool("EL_RENUM", "Renumerar", IconKind::Glyph("#"))),
                         RibbonItem::LargeTool(tool("EL_XREF", "Referencias", IconKind::Glyph("⇄"))),
                         RibbonItem::LargeTool(tool("EL_REPORT", "Reportes", IconKind::Glyph("▦"))),
                     ],
@@ -161,7 +163,13 @@ impl ElecPlugin {
     fn start_wire(&self, host: &mut dyn HostApi) {
         blocks::ensure_layer(host, wire_cmd::LAYER, 1);
         blocks::ensure_layer(host, wire_cmd::LABEL_LAYER, 7);
-        let s = scan::scan(host);
+        // Antes de dibujar, un solo número por potencial.
+        let mut s = scan::scan(host);
+        let changes = renum::run(host, &s);
+        if !changes.is_empty() {
+            host.push_info(&renum::summary(&changes));
+            s = scan::scan(host);
+        }
         let snaps = SnapSet::new(s.terminals(), s.ladders.clone());
         let (poles, bases) = (s.poles(), s.group_bases());
         let cmd = wire_cmd::WireCmd::new(snaps, &s.wire_numbers, s.potentials).with_power(poles, bases);
@@ -219,6 +227,16 @@ impl BuiltinPlugin for ElecPlugin {
             }
             "EL_WIRE" => {
                 self.start_wire(host);
+                return true;
+            }
+            renum::COMMAND => {
+                let s = scan::scan(host);
+                let changes = renum::run(host, &s);
+                host.push_info(&if changes.is_empty() {
+                    "Numeración de cables correcta: un número por potencial".to_string()
+                } else {
+                    renum::summary(&changes)
+                });
                 return true;
             }
             "EL_REPORT" => {

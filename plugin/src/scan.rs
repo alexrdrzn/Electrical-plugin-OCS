@@ -5,6 +5,7 @@ use elec_engine::ladder::Ladder;
 use elec_engine::symbols;
 use elec_engine::wiring::{Endpoint, PlacedTerminal, Potentials};
 use elec_engine::Designation;
+use ocs_plugin_api::host::codec::entities::{LwPolyline, Text};
 use ocs_plugin_api::host::{EntityType, ExtendedDataRecord, Handle, HostApi};
 
 #[derive(Debug, Clone)]
@@ -33,6 +34,10 @@ pub struct Scan {
     pub wire_numbers: Vec<String>,
     /// Cables existentes: (número, extremo A, extremo B, primer punto).
     pub wires: Vec<(String, Endpoint, Endpoint, [f64; 2])>,
+    /// Entidad de cada cable (mismo orden que `wires`), para renumerar.
+    pub wire_ents: Vec<Option<LwPolyline>>,
+    /// Textos de número de cable.
+    pub labels: Vec<Text>,
     /// Extremos de los cables existentes, para la numeración por potencial.
     pub potentials: Potentials,
     /// Textos de referencias cruzadas generados (se regeneran con `EL_XREF`).
@@ -113,6 +118,8 @@ impl Scan {
             self.xref_texts.push(handle);
         } else if xdata::get(rec, "REPORT").is_some() {
             self.report_ents.push(handle);
+        } else if let (Some(_), EntityType::Text(t)) = (xdata::get(rec, "WIRENUM"), entity) {
+            self.labels.push(t.clone());
         } else if let Some(v) = xdata::get(rec, "PANEL") {
             if v == "1" {
                 self.panel = crate::panel_cmd::parse_summary(rec);
@@ -125,10 +132,12 @@ impl Scan {
             let b = Endpoint::decode(xdata::get(rec, "B").unwrap_or(""));
             self.potentials.record(&a, &b, n);
             self.wire_numbers.push(n.to_string());
-            let first = match entity {
-                EntityType::LwPolyline(pl) => pl.vertices.first().map(|v| [v.location.x, v.location.y]),
+            let pl = match entity {
+                EntityType::LwPolyline(pl) => Some(pl.clone()),
                 _ => None,
             };
+            let first = pl.as_ref().and_then(|pl| pl.vertices.first()).map(|v| [v.location.x, v.location.y]);
+            self.wire_ents.push(pl);
             self.wires.push((n.to_string(), a, b, first.unwrap_or([f64::NAN; 2])));
         } else if let (EntityType::Insert(ins), Some(sym), Some(tag)) =
             (entity, xdata::get(rec, "SYM"), xdata::get(rec, "TAG"))

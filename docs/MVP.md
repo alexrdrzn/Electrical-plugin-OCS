@@ -59,7 +59,7 @@ ocs-electrical/
 
 - Módulos PLC y hojas de E/S: diseño de los módulos y de la distribución de entradas/salidas.
 - `EL_PLCIO`: no duplicar un aparato que ya existe en el esquema (hoy la verificación lo marca como designación repetida).
-- `EL_WIRE`: renumerar el potencial cuando un cable posterior lo une a un riel (hoy la verificación avisa «potencial con varios números»).
+- ✅ `EL_WIRE`: renumerar el potencial cuando un cable posterior lo une a un riel (`EL_RENUM`).
 - Tablero: medidas de huella desde el catálogo (hoy son genéricas por tipo de símbolo).
 - Unifilar de fuerza; Excel directo en `EL_PLCIO`; número de cable sin encimarse con los bornes en tramos cortos.
 

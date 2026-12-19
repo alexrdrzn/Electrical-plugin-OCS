@@ -162,6 +162,80 @@ pub fn label_anchor(points: &[[f64; 2]]) -> Option<([f64; 2], bool)> {
     Some((if vertical { [mid[0] + 1.0, mid[1]] } else { [mid[0], mid[1] + 1.0] }, vertical))
 }
 
+/// Agrupa cables en potenciales: dos cables están en el mismo si comparten un
+/// borne o un riel. Devuelve los índices de cada grupo, en orden.
+pub fn potential_groups<'a>(ends: impl IntoIterator<Item = (&'a Endpoint, &'a Endpoint)>) -> Vec<Vec<usize>> {
+    let ends: Vec<_> = ends.into_iter().collect();
+    let mut parent: Vec<usize> = (0..ends.len()).collect();
+    fn root(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    let mut first: std::collections::HashMap<String, usize> = Default::default();
+    for (i, (a, b)) in ends.iter().enumerate() {
+        for e in [*a, *b] {
+            if !e.is_connected() {
+                continue;
+            }
+            match first.get(&e.encode()) {
+                Some(&j) => {
+                    let (x, y) = (root(&mut parent, i), root(&mut parent, j));
+                    parent[x] = y;
+                }
+                None => {
+                    first.insert(e.encode(), i);
+                }
+            }
+        }
+    }
+    let mut groups: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for i in 0..ends.len() {
+        let r = root(&mut parent, i);
+        groups.entry(r).or_default().push(i);
+    }
+    let mut v: Vec<Vec<usize>> = groups.into_values().collect();
+    v.sort_by_key(|g| g[0]);
+    v
+}
+
+/// Renumeración por potencial: un potencial lleva un solo número. Si toca un
+/// riel, el del riel; si no, el más usado (en empate, el menor en orden natural).
+/// Con dos rieles distintos (cortocircuito) no se toca. Devuelve (índice, número nuevo).
+pub fn renumber(wires: &[(String, Endpoint, Endpoint)]) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for g in potential_groups(wires.iter().map(|w| (&w.1, &w.2))) {
+        let mut rails: Vec<&str> = g
+            .iter()
+            .flat_map(|&i| [&wires[i].1, &wires[i].2])
+            .filter_map(|e| match e {
+                Endpoint::Rail { label } => Some(label.as_str()),
+                _ => None,
+            })
+            .collect();
+        rails.sort();
+        rails.dedup();
+        let target = match rails.as_slice() {
+            [rail] => rail.to_string(),
+            [] => {
+                let mut count: std::collections::BTreeMap<&str, usize> = Default::default();
+                for &i in &g {
+                    *count.entry(wires[i].0.as_str()).or_default() += 1;
+                }
+                let best = count.values().copied().max().unwrap_or(0);
+                let mut c: Vec<&str> = count.into_iter().filter(|(_, n)| *n == best).map(|(k, _)| k).collect();
+                c.sort_by_key(|k| crate::report::natural_key(k));
+                c[0].to_string()
+            }
+            _ => continue,
+        };
+        out.extend(g.into_iter().filter(|&i| wires[i].0 != target).map(|i| (i, target.clone())));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +314,26 @@ mod tests {
         assert!(vertical);
         assert_eq!(p, [11.0, 152.5]);
         assert!(label_anchor(&[[0.0, 0.0]]).is_none());
+    }
+
+    #[test]
+    fn renumber_by_potential() {
+        let t = |tag: &str, n: &str| Endpoint::Terminal { tag: tag.into(), terminal: n.into() };
+        let rail = |l: &str| Endpoint::Rail { label: l.into() };
+        let w = |n: &str, a: Endpoint, b: Endpoint| (n.to_string(), a, b);
+        let wires = vec![
+            w("201C", t("-K1", "A2"), t("-X1", "1")),
+            w("M", t("-X1", "1"), rail("M")),
+            w("205", t("-S1", "12"), t("-S2", "13")),
+            w("201", t("-S2", "13"), t("-K2", "A1")),
+            w("201", t("-K2", "A1"), t("-H1", "X1")),
+            w("W1", t("-H9", "X1"), Endpoint::Free),
+        ];
+        assert_eq!(renumber(&wires), vec![(0, "M".to_string()), (2, "201".to_string())]);
+        // Cortocircuito L+ — M: no se renumera nada de ese potencial.
+        let mut short = wires.clone();
+        short.push(w("L+", rail("L+"), t("-K3", "A1")));
+        short.push(w("201C", t("-K3", "A1"), t("-K1", "A2")));
+        assert_eq!(renumber(&short), vec![(2, "201".to_string())]);
     }
 }

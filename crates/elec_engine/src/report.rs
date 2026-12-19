@@ -170,49 +170,26 @@ pub fn io_list(items: &[Item]) -> Table {
 /// Potenciales: grupos de cables unidos por bornes o rieles comunes, con sus
 /// números y los rieles que tocan.
 fn potentials(wires: &[WireItem]) -> Vec<(Vec<String>, Vec<String>)> {
-    let key = |e: &Endpoint| match e {
-        Endpoint::Free => None,
-        e => Some(e.encode()),
-    };
-    // Unión-búsqueda sobre los cables.
-    let mut parent: Vec<usize> = (0..wires.len()).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
-    let mut first: BTreeMap<String, usize> = BTreeMap::new();
-    for (i, w) in wires.iter().enumerate() {
-        for k in [key(&w.a), key(&w.b)].into_iter().flatten() {
-            match first.get(&k) {
-                Some(&j) => {
-                    let (a, b) = (root(&mut parent, i), root(&mut parent, j));
-                    parent[a] = b;
-                }
-                None => {
-                    first.insert(k, i);
-                }
-            }
-        }
-    }
-    let mut groups: BTreeMap<usize, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
-    for (i, w) in wires.iter().enumerate() {
-        let g = groups.entry(root(&mut parent, i)).or_default();
-        g.0.insert(w.number.clone());
-        for e in [&w.a, &w.b] {
-            if let Endpoint::Rail { label } = e {
-                g.1.insert(label.clone());
-            }
-        }
-    }
     let sorted = |s: BTreeSet<String>| {
         let mut v: Vec<String> = s.into_iter().collect();
         v.sort_by_key(|x| natural_key(x));
         v
     };
-    groups.into_values().map(|(n, r)| (sorted(n), sorted(r))).collect()
+    crate::wiring::potential_groups(wires.iter().map(|w| (&w.a, &w.b)))
+        .into_iter()
+        .map(|g| {
+            let numbers: BTreeSet<String> = g.iter().map(|&i| wires[i].number.clone()).collect();
+            let rails: BTreeSet<String> = g
+                .iter()
+                .flat_map(|&i| [&wires[i].a, &wires[i].b])
+                .filter_map(|e| match e {
+                    Endpoint::Rail { label } => Some(label.clone()),
+                    _ => None,
+                })
+                .collect();
+            (sorted(numbers), sorted(rails))
+        })
+        .collect()
 }
 
 /// Verificación del esquema; un renglón `OK` si no hay observaciones.
